@@ -1,0 +1,18 @@
+{
+  "swim-standard": {
+    "name": "Swim Class Standard",
+    "fields": [
+      { "key": "laneAssignment", "label": "Lane Assignment", "type": "number", "required": true },
+      { "key": "equipmentIssued", "label": "Equipment Issued", "type": "text", "required": false },
+      { "key": "poolTemp", "label": "Pool Temp (F)", "type": "number", "required": false },
+      { "key": "notes", "label": "Notes", "type": "textarea", "required": false }
+    ]
+  },
+  "general": {
+    "name": "General Class",
+    "fields": [
+      { "key": "equipmentNeeded", "label": "Equipment Needed", "type": "text", "required": false },
+      { "key": "notes", "label": "Notes", "type": "textarea", "required": false }
+    ]
+  }
+}

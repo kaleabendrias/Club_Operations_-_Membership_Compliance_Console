@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "signature": "qbcS41cIszKxzUslaZ3lQzHQAq6W7pLG0tf30jI7qE8=",
+  "ratePlans": [
+    { "id": "plan-standard", "name": "Standard Monthly", "interval": "monthly", "amount": 49.99, "currency": "USD", "active": true },
+    { "id": "plan-plus", "name": "Plus Monthly", "interval": "monthly", "amount": 79.99, "currency": "USD", "active": true },
+    { "id": "plan-premium", "name": "Premium Monthly", "interval": "monthly", "amount": 129.99, "currency": "USD", "active": true },
+    { "id": "plan-annual", "name": "Annual All-Access", "interval": "annual", "amount": 999.00, "currency": "USD", "active": true },
+    { "id": "plan-day", "name": "Day Pass", "interval": "day", "amount": 15.00, "currency": "USD", "active": true }
+  ],
+  "paymentMethods": [
+    { "id": "pm-cash", "name": "Cash", "type": "offline", "active": true },
+    { "id": "pm-card", "name": "Credit/Debit Card", "type": "card", "active": true },
+    { "id": "pm-ach", "name": "ACH Bank Transfer", "type": "bank", "active": true },
+    { "id": "pm-check", "name": "Check", "type": "offline", "active": true },
+    { "id": "pm-stored", "name": "Stored Value Balance", "type": "internal", "active": true }
+  ],
+  "taxAndFees": [
+    { "id": "tax-sales", "name": "Sales Tax", "rate": 0.0825, "type": "percentage", "appliesTo": ["ratePlans"], "active": true },
+    { "id": "fee-processing", "name": "Card Processing Fee", "rate": 0.029, "type": "percentage", "appliesTo": ["pm-card"], "active": true },
+    { "id": "fee-facility", "name": "Facility Fee", "rate": 5.00, "type": "fixed", "appliesTo": ["ratePlans"], "active": true },
+    { "id": "fee-late", "name": "Late Payment Fee", "rate": 25.00, "type": "fixed", "appliesTo": ["overdue"], "active": true }
+  ],
+  "dictionaries": {
+    "membershipStatuses": ["Active", "Suspended", "Expired", "Pending", "Cancelled"],
+    "idTypes": ["Driver License", "Passport", "State ID", "Military ID"],
+    "classCategories": ["Aquatics", "Fitness", "Wellness", "Youth", "Special Events"],
+    "certificationTypes": ["Lifeguard", "CPR/First Aid", "Swim Instructor", "Personal Trainer", "Group Fitness"],
+    "riskCategories": ["Chargeback Risk", "Policy Violation", "Fraud Alert", "Identity Mismatch", "Payment Delinquent"]
+  }
+}

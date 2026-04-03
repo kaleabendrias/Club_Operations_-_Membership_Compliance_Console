@@ -1,0 +1,42 @@
+[
+  {
+    "id": "chk-001",
+    "tenantId": "tenant-a",
+    "eventId": "evt-001",
+    "memberId": "mbr-001",
+    "checkInTime": "07:58",
+    "status": "on-time"
+  },
+  {
+    "id": "chk-002",
+    "tenantId": "tenant-a",
+    "eventId": "evt-001",
+    "memberId": "mbr-002",
+    "checkInTime": "08:12",
+    "status": "late"
+  },
+  {
+    "id": "chk-003",
+    "tenantId": "tenant-a",
+    "eventId": "evt-001",
+    "memberId": "mbr-004",
+    "checkInTime": null,
+    "status": "missed"
+  },
+  {
+    "id": "chk-004",
+    "tenantId": "tenant-a",
+    "eventId": "evt-002",
+    "memberId": "mbr-001",
+    "checkInTime": "17:55",
+    "status": "on-time"
+  },
+  {
+    "id": "chk-005",
+    "tenantId": "tenant-b",
+    "eventId": "evt-004",
+    "memberId": "mbr-007",
+    "checkInTime": "07:01",
+    "status": "on-time"
+  }
+]

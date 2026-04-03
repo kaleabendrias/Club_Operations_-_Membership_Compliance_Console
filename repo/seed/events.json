@@ -1,0 +1,54 @@
+[
+  {
+    "id": "evt-001",
+    "tenantId": "tenant-a",
+    "locationId": "loc-main",
+    "name": "Morning Swim",
+    "classId": "cls-swim-am",
+    "date": "04/01/2026",
+    "startTime": "08:00",
+    "endTime": "09:00",
+    "coachId": "usr-003",
+    "capacity": 20,
+    "fieldTemplate": "swim-standard"
+  },
+  {
+    "id": "evt-002",
+    "tenantId": "tenant-a",
+    "locationId": "loc-main",
+    "name": "Evening Swim",
+    "classId": "cls-swim-pm",
+    "date": "04/01/2026",
+    "startTime": "18:00",
+    "endTime": "19:00",
+    "coachId": "usr-003",
+    "capacity": 15,
+    "fieldTemplate": "swim-standard"
+  },
+  {
+    "id": "evt-003",
+    "tenantId": "tenant-a",
+    "locationId": "loc-main",
+    "name": "Yoga Basics",
+    "classId": "cls-yoga",
+    "date": "04/02/2026",
+    "startTime": "10:00",
+    "endTime": "11:00",
+    "coachId": null,
+    "capacity": 25,
+    "fieldTemplate": "general"
+  },
+  {
+    "id": "evt-004",
+    "tenantId": "tenant-b",
+    "locationId": "loc-west",
+    "name": "CrossFit",
+    "classId": "cls-crossfit",
+    "date": "04/01/2026",
+    "startTime": "07:00",
+    "endTime": "08:00",
+    "coachId": null,
+    "capacity": 12,
+    "fieldTemplate": "general"
+  }
+]

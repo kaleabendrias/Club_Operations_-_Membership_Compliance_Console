@@ -1,0 +1,46 @@
+[
+  {
+    "id": "tenant-a",
+    "name": "Acme Corporation",
+    "plan": "enterprise",
+    "active": true,
+    "users": [
+      { "id": "u1", "email": "admin@acme.local", "role": "admin", "name": "Alice Admin" },
+      { "id": "u2", "email": "dev@acme.local", "role": "developer", "name": "Bob Builder" }
+    ],
+    "settings": {
+      "theme": "light",
+      "locale": "en-US",
+      "maxSessions": 50
+    }
+  },
+  {
+    "id": "tenant-b",
+    "name": "Globex Industries",
+    "plan": "starter",
+    "active": true,
+    "users": [
+      { "id": "u3", "email": "hank@globex.local", "role": "admin", "name": "Hank Scorpio" },
+      { "id": "u4", "email": "ops@globex.local", "role": "viewer", "name": "Operator One" }
+    ],
+    "settings": {
+      "theme": "dark",
+      "locale": "en-GB",
+      "maxSessions": 10
+    }
+  },
+  {
+    "id": "tenant-c",
+    "name": "Initech LLC",
+    "plan": "pro",
+    "active": false,
+    "users": [
+      { "id": "u5", "email": "peter@initech.local", "role": "admin", "name": "Peter Gibbons" }
+    ],
+    "settings": {
+      "theme": "light",
+      "locale": "en-US",
+      "maxSessions": 25
+    }
+  }
+]

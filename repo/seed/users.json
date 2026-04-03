@@ -1,0 +1,68 @@
+[
+  {
+    "id": "usr-001",
+    "username": "admin",
+    "name": "Alice Administrator",
+    "role": "Administrator",
+    "tenantId": "tenant-a",
+    "locationId": "loc-main",
+    "teamId": null,
+    "passwordHash": "bbb93049cd940539ed1ada0997ceec874e223bd051677ccf8132c2ba9e255686",
+    "passwordSalt": "6f865046b12bdd9b9db356524d0380e5"
+  },
+  {
+    "id": "usr-002",
+    "username": "frontdesk",
+    "name": "Frank Deskman",
+    "role": "Front Desk Staff",
+    "tenantId": "tenant-a",
+    "locationId": "loc-main",
+    "teamId": null,
+    "passwordHash": "f531f374cfc021ff87850c325e5e94d5ebd93f3ee9973f2d49d85757dabe34bf",
+    "passwordSalt": "fedcf78a973b5fc19e7b707fcc1c241f"
+  },
+  {
+    "id": "usr-003",
+    "username": "coach",
+    "name": "Carlos Coach",
+    "role": "Coach",
+    "tenantId": "tenant-a",
+    "locationId": "loc-main",
+    "teamId": "team-swim",
+    "passwordHash": "083bc0aadab6f26791357be398659eae4aa2d3c4ca69a178a7479b73d726983c",
+    "passwordSalt": "c0ed308fb4e2362f0b363abb91b20cf9"
+  },
+  {
+    "id": "usr-004",
+    "username": "auditor",
+    "name": "Audrey Auditor",
+    "role": "Auditor",
+    "tenantId": "tenant-a",
+    "locationId": null,
+    "teamId": null,
+    "passwordHash": "2717ba14f25a08de7c1effee2db0928bfe011f6d74bebd1fa7b1083cfd78b9c5",
+    "passwordSalt": "8c36bf5f978912ec284d2e2ca30ca612"
+  },
+  {
+    "id": "usr-005",
+    "username": "admin_b",
+    "name": "Bob Boss",
+    "role": "Administrator",
+    "tenantId": "tenant-b",
+    "locationId": "loc-west",
+    "teamId": null,
+    "passwordHash": "1f21a6ccb39580ff7473e8f4fcc00a6f1643dbb536cf726fc2a32f9d518fc344",
+    "passwordSalt": "61a211f3ff80df91c78bd81ff1c225cb"
+  },
+  {
+    "id": "usr-006",
+    "username": "desk_b",
+    "name": "Diane Desk",
+    "role": "Front Desk Staff",
+    "tenantId": "tenant-b",
+    "locationId": "loc-west",
+    "teamId": null,
+    "passwordHash": "3cad3c4d8c50dff14b8c01ce88129e2b8b69249c45323739c7462f90bd2e46a5",
+    "passwordSalt": "2255f06dea39e290b98e41e1679a6681"
+  }
+]

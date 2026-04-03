@@ -1,0 +1,13 @@
+node_modules/
+dist/
+coverage/
+.DS_Store
+Thumbs.db
+*.log
+*.bak
+*.swp
+*.swo
+*~
+.vscode/
+.idea/
+.claude/

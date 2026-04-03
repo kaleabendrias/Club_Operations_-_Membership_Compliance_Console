@@ -1,0 +1,50 @@
+[
+  {
+    "id": "cpn-001",
+    "tenantId": "tenant-a",
+    "memberId": "mbr-001",
+    "value": 10,
+    "expiration": "12/31/2026",
+    "redeemed": false,
+    "redeemedAt": null,
+    "redeemedBy": null,
+    "issuedBy": "usr-001",
+    "issuedAt": "01/15/2026"
+  },
+  {
+    "id": "cpn-002",
+    "tenantId": "tenant-a",
+    "memberId": "mbr-002",
+    "value": 20,
+    "expiration": "06/30/2026",
+    "redeemed": false,
+    "redeemedAt": null,
+    "redeemedBy": null,
+    "issuedBy": "usr-001",
+    "issuedAt": "02/01/2026"
+  },
+  {
+    "id": "cpn-003",
+    "tenantId": "tenant-a",
+    "memberId": "mbr-004",
+    "value": 5,
+    "expiration": "03/01/2026",
+    "redeemed": true,
+    "redeemedAt": "02/20/2026",
+    "redeemedBy": "usr-002",
+    "issuedBy": "usr-001",
+    "issuedAt": "01/10/2026"
+  },
+  {
+    "id": "cpn-004",
+    "tenantId": "tenant-b",
+    "memberId": "mbr-007",
+    "value": 10,
+    "expiration": "09/30/2026",
+    "redeemed": false,
+    "redeemedAt": null,
+    "redeemedBy": null,
+    "issuedBy": "usr-005",
+    "issuedAt": "03/01/2026"
+  }
+]

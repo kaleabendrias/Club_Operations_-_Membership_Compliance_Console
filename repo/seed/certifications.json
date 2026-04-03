@@ -1,0 +1,38 @@
+[
+  {
+    "id": "cert-001",
+    "tenantId": "tenant-a",
+    "memberId": "mbr-001",
+    "name": "Lifeguard Certification",
+    "steps": [
+      { "name": "Written Exam", "status": "approved", "approvedBy": "usr-003", "approvedAt": "02/10/2026", "notes": "Score 95%" },
+      { "name": "Practical Exam", "status": "approved", "approvedBy": "usr-001", "approvedAt": "02/15/2026", "notes": "Passed" },
+      { "name": "Final Review", "status": "pending", "approvedBy": null, "approvedAt": null, "notes": null }
+    ],
+    "status": "in-progress",
+    "createdAt": "01/20/2026",
+    "traceLog": [
+      { "action": "created", "by": "usr-001", "at": "01/20/2026 09:00", "detail": "Certification started" },
+      { "action": "step-approved", "by": "usr-003", "at": "02/10/2026 14:30", "detail": "Written Exam approved" },
+      { "action": "step-approved", "by": "usr-001", "at": "02/15/2026 11:00", "detail": "Practical Exam approved" }
+    ]
+  },
+  {
+    "id": "cert-002",
+    "tenantId": "tenant-a",
+    "memberId": "mbr-004",
+    "name": "CPR/First Aid",
+    "steps": [
+      { "name": "Training Course", "status": "approved", "approvedBy": "usr-001", "approvedAt": "03/01/2026", "notes": "Completed" },
+      { "name": "Certification Exam", "status": "approved", "approvedBy": "usr-001", "approvedAt": "03/05/2026", "notes": "Passed" }
+    ],
+    "status": "completed",
+    "createdAt": "02/20/2026",
+    "traceLog": [
+      { "action": "created", "by": "usr-001", "at": "02/20/2026 10:00", "detail": "Certification started" },
+      { "action": "step-approved", "by": "usr-001", "at": "03/01/2026 16:00", "detail": "Training Course approved" },
+      { "action": "step-approved", "by": "usr-001", "at": "03/05/2026 09:30", "detail": "Certification Exam approved" },
+      { "action": "completed", "by": "usr-001", "at": "03/05/2026 09:30", "detail": "All steps approved" }
+    ]
+  }
+]

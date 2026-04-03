@@ -1,0 +1,12 @@
+FROM node:20-alpine
+WORKDIR /app
+
+# Install dependencies
+COPY package.json package-lock.json ./
+RUN npm install --registry https://registry.npmmirror.com --no-audit --no-fund
+
+# Copy full source + test suites + config
+COPY . .
+
+# Default: run both test suites
+CMD ["npm", "run", "test"]

@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "signature": "tHmBEcR94MZGtkKPwsBqDl/rGaYb5n4BcQyXuRaA2iY=",
+  "settings": {
+    "checkin": {
+      "lateThresholdMinutes": 10,
+      "missedThresholdMinutes": 15,
+      "maxCheckInsPerClass": 1
+    },
+    "documents": {
+      "chunkSizeBytes": 5242880,
+      "maxFileSizeBytes": 524288000,
+      "shareLinkExpiryHours": 24,
+      "shareLinkMaxOpens": 10
+    },
+    "analytics": {
+      "defaultRangeDays": 365,
+      "degradedRangeDays": 90
+    },
+    "quality": {
+      "duplicationThresholdPercent": 2,
+      "scoringWindowDays": 30,
+      "completenessWeight": 0.3,
+      "consistencyWeight": 0.3,
+      "duplicationWeight": 0.2,
+      "timelinessWeight": 0.2
+    }
+  }
+}
