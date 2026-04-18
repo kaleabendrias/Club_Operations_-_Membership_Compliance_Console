@@ -87,6 +87,15 @@ describe('compliance domain rules', () => {
     it('masks short DOB', () => {
       expect(maskValue('dob', '123')).toBe('***');
     });
+    it('masks idNumber keeping last 4 chars', () => {
+      expect(maskValue('idNumber', 'DL4829301')).toBe('****9301');
+    });
+    it('masks short idNumber to ****', () => {
+      expect(maskValue('idNumber', '123')).toBe('****');
+    });
+    it('masks null idNumber as ***', () => {
+      expect(maskValue('idNumber', null)).toBe('***');
+    });
   });
 
   describe('validateBackupStructure', () => {
@@ -121,9 +130,10 @@ describe('compliance domain rules', () => {
 
   describe('SENSITIVE_FIELDS', () => {
     it('is frozen', () => expect(Object.isFrozen(SENSITIVE_FIELDS)).toBe(true));
-    it('contains dob and storedValue', () => {
+    it('contains dob, storedValue, and idNumber', () => {
       expect(SENSITIVE_FIELDS).toContain('dob');
       expect(SENSITIVE_FIELDS).toContain('storedValue');
+      expect(SENSITIVE_FIELDS).toContain('idNumber');
     });
   });
 });

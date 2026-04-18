@@ -3,9 +3,11 @@ import {
   signIn, signOut, getSession, checkPermission, checkScope,
   authorize, currentPermissions, getSigningKey, listKeyIds, ROLES,
 } from '../src/layers/application-services/auth-service.js';
+import { readAll as readAuditLog } from '../src/layers/persistence-adapters/audit-log-adapter.js';
+import { clearAll } from '../src/layers/persistence-adapters/indexeddb-adapter.js';
 
 describe('auth-service API', () => {
-  beforeEach(() => { localStorage.clear(); sessionStorage.clear(); });
+  beforeEach(async () => { localStorage.clear(); sessionStorage.clear(); await clearAll(); });
 
   describe('signIn', () => {
     it('signs in with valid credentials', async () => {
@@ -37,14 +39,14 @@ describe('auth-service API', () => {
   describe('signOut', () => {
     it('clears session and crypto key', async () => {
       await signIn('admin', 'admin123');
-      signOut();
+      await signOut();
       expect(getSession()).toBeNull();
       expect(sessionStorage.getItem('lspa_crypto_active')).toBeNull();
     });
     it('clears all sessionStorage', async () => {
       await signIn('admin', 'admin123');
       sessionStorage.setItem('custom', 'data');
-      signOut();
+      await signOut();
       expect(sessionStorage.length).toBe(0);
     });
   });
@@ -151,9 +153,11 @@ describe('auth-service API', () => {
       const r = getSigningKey('INVALID');
       expect(r.key).toBeNull();
     });
-    it('lists key IDs for admin', async () => {
+    it('lists key IDs for admin — scoped to own tenant', async () => {
       await signIn('admin', 'admin123');
-      expect(listKeyIds().length).toBe(3);
+      const ids = listKeyIds();
+      expect(ids.length).toBe(1);
+      expect(ids).toContain('tenant-a');
     });
     it('lists empty when not signed in', () => {
       expect(listKeyIds()).toEqual([]);
@@ -161,30 +165,32 @@ describe('auth-service API', () => {
   });
 
   describe('signing key cross-tenant access', () => {
-    it('admin cannot get signing key for other tenant', async () => {
+    it('admin is denied signing key for a different tenant', async () => {
       await signIn('admin', 'admin123');
-      // admin is tenant-a; tenant-b key should still be loadable
-      // since signing keys are global and auth checks against own tenant
       const r = getSigningKey('tenant-b');
+      expect(r.key).toBeNull();
+      expect(r.error).toContain('Cross-tenant');
+    });
+
+    it('admin can retrieve own tenant signing key', async () => {
+      await signIn('admin', 'admin123');
+      const r = getSigningKey('tenant-a');
       expect(r.key).toBeTruthy();
+      expect(r.error).toBeNull();
     });
   });
 
   describe('audit logging on auth events', () => {
     it('sign-in creates audit entry', async () => {
       await signIn('admin', 'admin123');
-      // Audit log is in localStorage
-      const raw = JSON.parse(localStorage.getItem('lspa_audit_log'));
-      const signInEntry = raw.find((e) => e.action === 'auth:sign-in');
-      expect(signInEntry).toBeTruthy();
+      const entries = await readAuditLog();
+      expect(entries.find((e) => e.action === 'auth:sign-in')).toBeTruthy();
     });
     it('sign-out creates audit entry', async () => {
       await signIn('admin', 'admin123');
-      signOut();
-      // Need to re-parse because signOut doesn't clear audit log
-      const raw = JSON.parse(localStorage.getItem('lspa_audit_log'));
-      const signOutEntry = raw.find((e) => e.action === 'auth:sign-out');
-      expect(signOutEntry).toBeTruthy();
+      await signOut();
+      const entries = await readAuditLog();
+      expect(entries.find((e) => e.action === 'auth:sign-out')).toBeTruthy();
     });
   });
 });

@@ -8,8 +8,8 @@
   import { getPref, setPref } from '../../application-services/preferences-service.js';
 
   let config = $state(null);
-  let auditEntries = $state(getAuditLog());
-  let auditCount = $state(getAuditLogCount());
+  let auditEntries = $state([]);
+  let auditCount = $state(0);
   let sensitiveFields = $state(getSensitiveFields());
   let configImportText = $state('');
   let backupJson = $state('');
@@ -29,7 +29,12 @@
   let tab = $state(getPref('compliance.tab', 'config'));
 
   async function loadConfig() { config = await getConfig(); }
+  async function refreshAudit() {
+    auditEntries = await getAuditLog();
+    auditCount = await getAuditLogCount();
+  }
   loadConfig();
+  refreshAudit();
 
   function flash(text, type = 'info') { msg = text; msgType = type; }
 
@@ -39,8 +44,7 @@
     flash('Config imported successfully', 'ok');
     config = await getConfig();
     configImportText = '';
-    auditEntries = getAuditLog();
-    auditCount = getAuditLogCount();
+    await refreshAudit();
   }
 
   async function doCreateBackup() {
@@ -48,8 +52,7 @@
     if (result.error) { flash(result.error, 'error'); return; }
     backupJson = JSON.stringify(result.backup, null, 2);
     flash('Backup created — copy the JSON below', 'ok');
-    auditEntries = getAuditLog();
-    auditCount = getAuditLogCount();
+    await refreshAudit();
   }
 
   async function doRestore() {
@@ -58,8 +61,7 @@
     flash('Backup restored successfully', 'ok');
     config = await getConfig();
     restoreText = '';
-    auditEntries = getAuditLog();
-    auditCount = getAuditLogCount();
+    await refreshAudit();
   }
 
   async function doEncrypt() {
@@ -78,10 +80,7 @@
     flash('Field decrypted', 'ok');
   }
 
-  function refreshAudit() {
-    auditEntries = getAuditLog();
-    auditCount = getAuditLogCount();
-  }
+
 </script>
 
 <h1>Compliance & Governance</h1>

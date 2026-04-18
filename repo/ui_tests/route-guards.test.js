@@ -7,28 +7,30 @@ import { signIn, signOut, checkPermission } from '../src/layers/application-serv
 
 // Route config mirrors App.svelte
 const routeConfig = {
-  '/':           { permission: null },
-  '/members':    { permission: 'member:read' },
-  '/documents':  { permission: 'document:read' },
-  '/operations': { permission: 'ops:read' },
-  '/analytics':  { permission: 'analytics:read' },
-  '/compliance': { permission: 'audit:view' },
-  '/tenants':    { permission: 'settings:manage' },
-  '/keys':       { permission: 'compliance:manage' },
-  '/settings':   { permission: 'settings:manage' },
+  '/':                 { permission: null },
+  '/members':          { permission: 'member:read' },
+  '/documents':        { permission: 'document:read' },
+  '/operations':       { permission: 'ops:read' },
+  '/analytics':        { permission: 'analytics:read' },
+  '/compliance':       { permission: 'audit:view' },
+  '/tenants':          { permission: 'settings:manage' },
+  '/keys':             { permission: 'compliance:manage' },
+  '/settings':         { permission: 'settings:manage' },
+  '/business-config':  { permission: 'compliance:manage' },
 };
 
-// NavRail link config
+// NavRail link config (mirrors NavRail.svelte allLinks)
 const navLinks = [
-  { path: '/',           permission: null },
-  { path: '/members',    permission: 'member:read' },
-  { path: '/documents',  permission: 'document:read' },
-  { path: '/operations', permission: 'ops:read' },
-  { path: '/analytics',  permission: 'analytics:read' },
-  { path: '/compliance', permission: 'audit:view' },
-  { path: '/tenants',    permission: 'settings:manage' },
-  { path: '/keys',       permission: 'compliance:manage' },
-  { path: '/settings',   permission: 'settings:manage' },
+  { path: '/',                 permission: null },
+  { path: '/members',          permission: 'member:read' },
+  { path: '/documents',        permission: 'document:read' },
+  { path: '/operations',       permission: 'ops:read' },
+  { path: '/analytics',        permission: 'analytics:read' },
+  { path: '/compliance',       permission: 'audit:view' },
+  { path: '/tenants',          permission: 'settings:manage' },
+  { path: '/keys',             permission: 'compliance:manage' },
+  { path: '/settings',         permission: 'settings:manage' },
+  { path: '/business-config',  permission: 'compliance:manage' },
 ];
 
 function canAccessRoute(path) {
@@ -155,6 +157,50 @@ describe('Route guard enforcement', () => {
       signOut();
       expect(canAccessRoute('/settings')).toBe(false);
       expect(canAccessRoute('/members')).toBe(false);
+    });
+  });
+
+  describe('Business Config route', () => {
+    it('Administrator can access /business-config', async () => {
+      await signIn('admin', 'admin123');
+      expect(canAccessRoute('/business-config')).toBe(true);
+    });
+
+    it('/business-config appears in nav for Administrator', async () => {
+      await signIn('admin', 'admin123');
+      const paths = visibleNavLinks().map((l) => l.path);
+      expect(paths).toContain('/business-config');
+    });
+
+    it('Coach cannot access /business-config', async () => {
+      await signIn('coach', 'coach123');
+      expect(canAccessRoute('/business-config')).toBe(false);
+    });
+
+    it('/business-config is hidden from Coach in nav', async () => {
+      await signIn('coach', 'coach123');
+      const paths = visibleNavLinks().map((l) => l.path);
+      expect(paths).not.toContain('/business-config');
+    });
+
+    it('Auditor cannot access /business-config', async () => {
+      await signIn('auditor', 'audit123');
+      expect(canAccessRoute('/business-config')).toBe(false);
+    });
+  });
+
+  describe('Public share-link route bypass', () => {
+    it('share-link paths are not in the authenticated routeConfig', () => {
+      // /share/:token is handled outside routeConfig as a public exception
+      expect(routeConfig['/share/tok-abc']).toBeUndefined();
+      expect(routeConfig['/share/']).toBeUndefined();
+    });
+
+    it('authenticated admin still reaches business-config but not share route via routeConfig', async () => {
+      await signIn('admin', 'admin123');
+      expect(canAccessRoute('/business-config')).toBe(true);
+      // Share link has no routeConfig entry — App.svelte handles it before the gate
+      expect(canAccessRoute('/share/any-token')).toBe(false);
     });
   });
 });

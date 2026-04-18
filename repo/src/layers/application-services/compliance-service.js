@@ -1,6 +1,6 @@
 /**
  * Application service: Compliance — config management, encryption, audit, backup.
- * Config stored in IndexedDB. Audit log stays in localStorage (append-only).
+ * Config and audit log are both stored in IndexedDB (audit_log store is append-only).
  */
 
 import {
@@ -13,10 +13,36 @@ import * as cryptoAdapter from '../persistence-adapters/crypto-adapter.js';
 import { verifyConfigSignature } from '../persistence-adapters/signature-adapter.js';
 import { loadSeedConfig, loadChannelKey } from '../persistence-adapters/seed-loader.js';
 import { parseSigningSecret } from '../persistence-adapters/signature-adapter.js';
-import { authorize, getSession } from './auth-service.js';
+import { authorize, authorizeWithLog, getSession } from './auth-service.js';
 
 const CONFIG_KEY = 'app_config';
 const BACKUP_VERSION = 1;
+
+// Entity keys whose values are tenant-neutral (no tenantId field) and safe to include
+// in any tenant's backup. Everything else requires explicit tenant ownership.
+const BACKUP_NEUTRAL_KEYS = new Set([
+  'app_config', 'business_config', 'field_templates',
+]);
+
+/**
+ * Sanitize a single entity store value for inclusion in a tenant-scoped backup.
+ * Returns the sanitized value, or undefined if the value should be excluded.
+ */
+function sanitizeEntityForBackup(key, value, tenantId) {
+  if (value === null || value === undefined) return undefined;
+  if (Array.isArray(value)) {
+    return value.filter((item) => !item.tenantId || item.tenantId === tenantId);
+  }
+  if (typeof value === 'object') {
+    if ('tenantId' in value) {
+      return value.tenantId === tenantId ? value : undefined;
+    }
+    // Non-tenanted object: only include if it's a known tenant-neutral config key
+    return BACKUP_NEUTRAL_KEYS.has(key) ? value : undefined;
+  }
+  // Primitive scalars are inherently neutral
+  return value;
+}
 
 // ── Config management ───────────────────────────────────
 
@@ -36,7 +62,7 @@ export async function importConfig(jsonString) {
   const session = getSession();
   if (!session) return { ok: false, error: 'Not signed in' };
 
-  const auth = authorize('compliance:manage', { tenantId: session.tenantId });
+  const auth = await authorizeWithLog('compliance:manage', { tenantId: session.tenantId });
   if (!auth.allowed) return { ok: false, error: auth.reason };
 
   let parsed;
@@ -58,7 +84,7 @@ export async function importConfig(jsonString) {
 
   await idb.saveEntity(CONFIG_KEY, parsed);
 
-  auditLog.appendEntry(createAuditEntry(
+  await auditLog.appendEntry(createAuditEntry(
     'compliance:config-import', session.userId, session.tenantId,
     `Imported config v${parsed.version} (was v${current.version})`,
   ));
@@ -101,7 +127,7 @@ export async function decryptField(iv, ciphertext) {
 
 // ── Audit log access ────────────────────────────────────
 
-export function getAuditLog() {
+export async function getAuditLog() {
   const session = getSession();
   if (!session) return [];
   const auth = authorize('audit:view', { tenantId: session.tenantId });
@@ -109,20 +135,20 @@ export function getAuditLog() {
   return auditLog.readByTenant(session.tenantId);
 }
 
-export function getFullAuditLog() {
+export async function getFullAuditLog() {
   const session = getSession();
   if (!session) return [];
   const auth = authorize('audit:view', { tenantId: session.tenantId });
   if (!auth.allowed) return [];
-  return auditLog.readAll();
+  return auditLog.readByTenant(session.tenantId);
 }
 
-export function getAuditLogCount() {
+export async function getAuditLogCount() {
   const session = getSession();
   if (!session) return 0;
   const auth = authorize('audit:view', { tenantId: session.tenantId });
   if (!auth.allowed) return 0;
-  return auditLog.count();
+  return auditLog.countByTenant(session.tenantId);
 }
 
 // ── Encrypted backup / recovery ─────────────────────────
@@ -132,7 +158,13 @@ export async function createBackup() {
   if (!session) return { backup: null, error: 'Not signed in' };
 
   const auth = authorize('compliance:backup', { tenantId: session.tenantId });
-  if (!auth.allowed) return { backup: null, error: auth.reason };
+  if (!auth.allowed) {
+    await auditLog.appendEntry(createAuditEntry(
+      'auth:denied', session.userId, session.tenantId,
+      `Denied compliance:backup (createBackup)`,
+    ));
+    return { backup: null, error: auth.reason };
+  }
 
   const data = {
     tenantId: session.tenantId,
@@ -140,13 +172,18 @@ export async function createBackup() {
     entities: {},
   };
 
-  // Backup all entity store keys
+  // Backup entity store keys using the strict per-key tenant sanitizer.
+  // Unknown entity types with no tenantId are excluded unless explicitly whitelisted.
   const keys = await idb.entityKeys();
   for (const key of keys) {
-    data.entities[key] = await idb.loadEntity(key);
+    const raw = await idb.loadEntity(key);
+    const sanitized = sanitizeEntityForBackup(key, raw, session.tenantId);
+    if (sanitized !== undefined) {
+      data.entities[key] = sanitized;
+    }
   }
 
-  data.auditLog = auditLog.readAll(false);
+  data.auditLog = await auditLog.readByTenant(session.tenantId);
 
   const encrypted = await cryptoAdapter.encryptBackup(data);
   const backup = {
@@ -156,7 +193,7 @@ export async function createBackup() {
     tenantId: session.tenantId,
   };
 
-  auditLog.appendEntry(createAuditEntry(
+  await auditLog.appendEntry(createAuditEntry(
     'compliance:backup', session.userId, session.tenantId,
     `Created encrypted backup (${keys.length} entity keys)`,
   ));
@@ -169,7 +206,13 @@ export async function restoreBackup(backupJson) {
   if (!session) return { ok: false, error: 'Not signed in' };
 
   const auth = authorize('compliance:backup', { tenantId: session.tenantId });
-  if (!auth.allowed) return { ok: false, error: auth.reason };
+  if (!auth.allowed) {
+    await auditLog.appendEntry(createAuditEntry(
+      'auth:denied', session.userId, session.tenantId,
+      `Denied compliance:backup (restoreBackup)`,
+    ));
+    return { ok: false, error: auth.reason };
+  }
 
   let backup;
   try {
@@ -201,7 +244,14 @@ export async function restoreBackup(backupJson) {
     await idb.saveEntity(key, value);
   }
 
-  auditLog.appendEntry(createAuditEntry(
+  // Restore audit log entries (saveAuditEntry uses put — idempotent on duplicate IDs)
+  if (Array.isArray(data.auditLog)) {
+    for (const entry of data.auditLog) {
+      await auditLog.appendEntry(entry);
+    }
+  }
+
+  await auditLog.appendEntry(createAuditEntry(
     'compliance:restore', session.userId, session.tenantId,
     `Restored backup from ${data.timestamp}`,
   ));

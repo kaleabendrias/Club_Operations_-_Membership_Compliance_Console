@@ -9,11 +9,12 @@
  */
 
 const DB_NAME = 'lspa_documents';
-const DB_VERSION = 2; // bumped from 1 to add entity_store
+const DB_VERSION = 3; // bumped from 2 to add audit_log store
 const META_STORE = 'doc_meta';
 const CHUNK_STORE = 'doc_chunks';
 const SHARE_STORE = 'doc_shares';
 const ENTITY_STORE = 'entity_store';
+const AUDIT_STORE = 'audit_log';
 
 function open() {
   return new Promise((resolve, reject) => {
@@ -34,6 +35,11 @@ function open() {
       }
       if (!db.objectStoreNames.contains(ENTITY_STORE)) {
         db.createObjectStore(ENTITY_STORE);
+      }
+      if (!db.objectStoreNames.contains(AUDIT_STORE)) {
+        const audit = db.createObjectStore(AUDIT_STORE, { keyPath: 'id' });
+        audit.createIndex('tenantId', 'tenantId', { unique: false });
+        audit.createIndex('userId', 'userId', { unique: false });
       }
     };
     req.onsuccess = () => resolve(req.result);
@@ -208,9 +214,87 @@ export async function getShareLink(token) {
   });
 }
 
+// ── Audit log store ─────────────────────────────────────
+
+function sortByTimestamp(entries, newestFirst) {
+  const sorted = entries.slice().sort((a, b) => (a.timestamp < b.timestamp ? -1 : 1));
+  return newestFirst ? sorted.reverse() : sorted;
+}
+
+/** Append an audit log entry. */
+export async function saveAuditEntry(entry) {
+  const db = await open();
+  return new Promise((resolve, reject) => {
+    const t = tx(db, [AUDIT_STORE], 'readwrite');
+    t.objectStore(AUDIT_STORE).put(entry);
+    t.oncomplete = () => { db.close(); resolve(true); };
+    t.onerror = () => { db.close(); reject(t.error); };
+  });
+}
+
+/** Get all audit entries sorted by timestamp (newest first by default). */
+export async function getAuditEntries(newestFirst = true) {
+  const db = await open();
+  return new Promise((resolve, reject) => {
+    const t = tx(db, [AUDIT_STORE]);
+    const req = t.objectStore(AUDIT_STORE).getAll();
+    req.onsuccess = () => { db.close(); resolve(sortByTimestamp(req.result ?? [], newestFirst)); };
+    req.onerror = () => { db.close(); reject(req.error); };
+  });
+}
+
+/** Get audit entries filtered by tenantId, newest first. */
+export async function getAuditEntriesByTenant(tenantId) {
+  const all = await getAuditEntries(false);
+  return sortByTimestamp(all.filter((e) => e.tenantId === tenantId), true);
+}
+
+/** Get audit entries filtered by userId. */
+export async function getAuditEntriesByUser(userId) {
+  const all = await getAuditEntries(false);
+  return all.filter((e) => e.userId === userId);
+}
+
+/** Count all audit entries. */
+export async function countAuditEntries() {
+  const db = await open();
+  return new Promise((resolve, reject) => {
+    const t = tx(db, [AUDIT_STORE]);
+    const req = t.objectStore(AUDIT_STORE).count();
+    req.onsuccess = () => { db.close(); resolve(req.result); };
+    req.onerror = () => { db.close(); reject(req.error); };
+  });
+}
+
+/** Count audit entries for a specific tenant. */
+export async function countAuditEntriesByTenant(tenantId) {
+  const db = await open();
+  return new Promise((resolve, reject) => {
+    const t = tx(db, [AUDIT_STORE]);
+    const req = t.objectStore(AUDIT_STORE).index('tenantId').count(tenantId);
+    req.onsuccess = () => { db.close(); resolve(req.result); };
+    req.onerror = () => { db.close(); reject(req.error); };
+  });
+}
+
+/** Clear only the audit log store. */
+export async function clearAuditLog() {
+  const db = await open();
+  return new Promise((resolve, reject) => {
+    const t = tx(db, [AUDIT_STORE], 'readwrite');
+    t.objectStore(AUDIT_STORE).clear();
+    t.oncomplete = () => { db.close(); resolve(true); };
+    t.onerror = () => { db.close(); reject(t.error); };
+  });
+}
+
 // ── Utilities ───────────────────────────────────────────
 
-/** Clear all stores (for testing/reset). */
+/**
+ * Clear entity and document stores (for testing/admin reset).
+ * Intentionally excludes AUDIT_STORE — audit entries are append-only and
+ * must survive all storage-wipe operations to preserve the immutable trail.
+ */
 export async function clearAll() {
   const db = await open();
   return new Promise((resolve, reject) => {

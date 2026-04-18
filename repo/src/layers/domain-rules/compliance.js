@@ -55,7 +55,7 @@ export function createAuditEntry(action, userId, tenantId, detail, sensitiveFiel
 /**
  * Sensitive field definitions — which member fields need encryption/masking.
  */
-export const SENSITIVE_FIELDS = Object.freeze(['dob', 'storedValue']);
+export const SENSITIVE_FIELDS = Object.freeze(['dob', 'storedValue', 'idNumber']);
 
 /**
  * Mask a value for UI display.
@@ -69,6 +69,10 @@ export function maskValue(fieldName, value) {
     }
     case 'storedValue':
       return '$*.**';
+    case 'idNumber': {
+      const str = String(value);
+      return str.length > 4 ? '****' + str.slice(-4) : '****';
+    }
     default:
       return '***';
   }

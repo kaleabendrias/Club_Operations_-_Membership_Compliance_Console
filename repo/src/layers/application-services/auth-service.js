@@ -17,6 +17,19 @@ import { encryptExistingMembers } from './member-service.js';
 
 const SESSION_KEY = 'auth_session';
 const USERS_KEY = 'users';
+const PASSPHRASE_KEY = 'lspa_enc_passphrase';
+
+/** Return the per-installation passphrase, generating it on first use. */
+function getOrCreateInstallationPassphrase() {
+  let p = localStorage.getItem(PASSPHRASE_KEY);
+  if (!p) {
+    const bytes = new Uint8Array(32);
+    crypto.getRandomValues(bytes);
+    p = btoa(String.fromCharCode(...bytes));
+    localStorage.setItem(PASSPHRASE_KEY, p);
+  }
+  return p;
+}
 
 function ensureUsersSeeded() {
   if (storage.load(USERS_KEY) === null) {
@@ -51,15 +64,16 @@ export async function signIn(username, password) {
   const session = createSession(user);
   storage.save(SESSION_KEY, session);
 
-  // Derive encryption key using a fixed app passphrase (not per-user password)
+  // Derive encryption key using a per-installation randomly generated passphrase
   // so all authenticated users on the same device can decrypt shared data.
-  // The PBKDF2 salt is per-installation, making the derived key unique per device.
-  await cryptoAdapter.deriveKey('lspa-field-encryption-v1');
+  // Both the passphrase and the PBKDF2 salt are per-installation, generated at
+  // runtime on first use and stored locally — no external secrets needed.
+  await cryptoAdapter.deriveKey(getOrCreateInstallationPassphrase());
 
   // Migrate any plaintext sensitive fields to encrypted at rest
   await encryptExistingMembers();
 
-  auditLog.appendEntry(createAuditEntry(
+  await auditLog.appendEntry(createAuditEntry(
     'auth:sign-in', session.userId, session.tenantId,
     `User ${username} signed in`,
   ));
@@ -68,18 +82,18 @@ export async function signIn(username, password) {
 }
 
 /** Sign out the current session. Clears sensitive cached state. */
-export function signOut() {
+export async function signOut() {
   const session = getSession();
+  // Clear session state synchronously so callers see the cleared state immediately
+  storage.remove(SESSION_KEY);
+  cryptoAdapter.clearKey();
+  sessionStorage.clear();
   if (session) {
-    auditLog.appendEntry(createAuditEntry(
+    await auditLog.appendEntry(createAuditEntry(
       'auth:sign-out', session.userId, session.tenantId,
       `User ${session.username} signed out`,
     ));
   }
-  storage.remove(SESSION_KEY);
-  cryptoAdapter.clearKey();
-  // Clear any session-scoped caches
-  sessionStorage.clear();
 }
 
 /** Get the current session or null. */
@@ -114,6 +128,23 @@ export function authorize(action, entity) {
   return { allowed: true, reason: null };
 }
 
+/**
+ * Authorize and, on denial, append a standardized auth:denied audit entry.
+ * Use this in every mutating service path so the audit trail is complete.
+ * Returns the same { allowed, reason } shape as authorize().
+ */
+export async function authorizeWithLog(action, entity) {
+  const session = getSession();
+  const auth = authorize(action, entity);
+  if (!auth.allowed && session) {
+    await auditLog.appendEntry(createAuditEntry(
+      'auth:denied', session.userId, session.tenantId,
+      `Denied ${action}`,
+    ));
+  }
+  return auth;
+}
+
 /** Get all permissions the current user has. */
 export function currentPermissions() {
   const session = getSession();
@@ -121,12 +152,15 @@ export function currentPermissions() {
   return allPermissionsForRole(session.role);
 }
 
-/** Signing key access (preserved from original). */
+/** Signing key access — strictly scoped to the authenticated session's tenant. */
 export function getSigningKey(tenantId) {
   const session = getSession();
   if (!session) return { key: null, error: 'Not signed in' };
   const auth = authorize('compliance:manage', { tenantId: session.tenantId });
   if (!auth.allowed) return { key: null, error: auth.reason };
+  if (tenantId !== session.tenantId) {
+    return { key: null, error: 'Cross-tenant signing key access denied' };
+  }
   const check = validateTenantId(tenantId);
   if (!check.valid) return { key: null, error: check.error };
   const key = loadSigningKey(tenantId);
@@ -139,7 +173,7 @@ export function listKeyIds() {
   if (!session) return [];
   const auth = authorize('compliance:manage', { tenantId: session.tenantId });
   if (!auth.allowed) return [];
-  return allSigningKeyIds();
+  return allSigningKeyIds().filter((id) => id === session.tenantId);
 }
 
 export { ROLES };

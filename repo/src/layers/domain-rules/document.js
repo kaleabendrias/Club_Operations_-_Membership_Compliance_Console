@@ -80,6 +80,8 @@ export function docMatchesQuery(doc, query) {
     doc.fileName.toLowerCase().includes(q) ||
     doc.tags.some((t) => t.toLowerCase().includes(q)) ||
     doc.mimeType.toLowerCase().includes(q) ||
-    (doc.memberId && doc.memberId.toLowerCase().includes(q))
+    (doc.memberId && doc.memberId.toLowerCase().includes(q)) ||
+    (doc.uploadedBy && doc.uploadedBy.toLowerCase().includes(q)) ||
+    (doc.uploadedAt && doc.uploadedAt.toLowerCase().includes(q))
   );
 }

@@ -7,6 +7,7 @@ import {
   approveStep, rejectStep, loadConfig, resetOperationsData,
 } from '../src/layers/application-services/operations-service.js';
 import { clearAll } from '../src/layers/persistence-adapters/indexeddb-adapter.js';
+import { readAll as readAuditLog } from '../src/layers/persistence-adapters/audit-log-adapter.js';
 
 describe('operations-service API', () => {
   beforeEach(async () => {
@@ -199,10 +200,10 @@ describe('operations-service API', () => {
   });
 
   describe('check-in authorization edge cases', () => {
-    it('Coach can check in to scoped events', async () => {
+    it('Coach cannot perform check-in (review-only role)', async () => {
       await signIn('coach', 'coach123');
       const r = await performCheckIn('evt-002', 'mbr-005', '17:55');
-      expect(r.ok).toBe(true);
+      expect(r.ok).toBe(false);
     });
 
     it('Front Desk can check in', async () => {
@@ -235,10 +236,10 @@ describe('operations-service API', () => {
   });
 
   describe('scope edge cases', () => {
-    it('Coach approve step succeeds for own tenant', async () => {
+    it('Coach cannot approve cert step (review-only role)', async () => {
       await signIn('coach', 'coach123');
       const r = await approveStep('cert-001', 2, 'OK');
-      expect(r.ok).toBe(true);
+      expect(r.ok).toBe(false);
     });
 
     it('tenant-b admin sees only tenant-b events', async () => {
@@ -334,6 +335,39 @@ describe('operations-service API', () => {
     });
   });
 
+  describe('OLA gap: member scope enforcement on check-in', () => {
+    it('cannot check in a member from a different tenant', async () => {
+      await signIn('admin', 'admin123');
+      // mbr-007 belongs to tenant-b; admin is tenant-a
+      const r = await performCheckIn('evt-003', 'mbr-007', '10:00');
+      expect(r.ok).toBe(false);
+    });
+
+    it('cannot markMissed for a member from a different tenant', async () => {
+      await signIn('admin', 'admin123');
+      const r = await markMissed('evt-003', 'mbr-007');
+      expect(r.ok).toBe(false);
+    });
+
+    it('cannot check in nonexistent member', async () => {
+      await signIn('admin', 'admin123');
+      const r = await performCheckIn('evt-003', 'mbr-nonexistent', '10:00');
+      expect(r.ok).toBe(false);
+    });
+
+    it('Coach cannot markMissed (review-only role)', async () => {
+      await signIn('coach', 'coach123');
+      const r = await markMissed('evt-002', 'mbr-001');
+      expect(r.ok).toBe(false);
+    });
+
+    it('Coach cannot reject cert step (review-only role)', async () => {
+      await signIn('coach', 'coach123');
+      const r = await rejectStep('cert-001', 2, 'should fail');
+      expect(r.ok).toBe(false);
+    });
+  });
+
   describe('as Auditor (read-only ops)', () => {
     beforeEach(async () => { await signIn('auditor', 'audit123'); });
 
@@ -366,8 +400,8 @@ describe('operations-service API', () => {
     it('logs denial when Auditor tries to check in', async () => {
       await signIn('auditor', 'audit123');
       await performCheckIn('evt-001', 'mbr-001', '08:00');
-      const raw = JSON.parse(localStorage.getItem('lspa_audit_log'));
-      const denial = raw.find((e) => e.action === 'auth:denied');
+      const entries = await readAuditLog();
+      const denial = entries.find((e) => e.action === 'auth:denied');
       expect(denial).toBeTruthy();
       expect(denial.detail).toContain('ops:checkin');
     });

@@ -19,6 +19,13 @@ async function ensureSeeded() {
 }
 
 export async function getAllTenants() {
+  const session = getSession();
+  if (!session) return [];
+  const auth = authorize('settings:manage', { tenantId: session.tenantId });
+  if (!auth.allowed) {
+    await auditLog.appendEntry(createAuditEntry('auth:denied', session.userId, session.tenantId, 'Denied settings:manage (getAllTenants)'));
+    return [];
+  }
   await ensureSeeded();
   const raw = (await idb.loadEntity(ENTITY_KEY)) ?? [];
   return raw.map(createTenant);
@@ -44,7 +51,7 @@ export async function setTenantActive(id, active) {
 
   const auth = authorize('settings:manage', { tenantId: session.tenantId });
   if (!auth.allowed) {
-    auditLog.appendEntry(createAuditEntry(
+    await auditLog.appendEntry(createAuditEntry(
       'auth:denied', session.userId, session.tenantId,
       `Denied settings:manage (setTenantActive ${id})`,
     ));
@@ -58,7 +65,7 @@ export async function setTenantActive(id, active) {
   tenants[idx].active = active;
   await idb.saveEntity(ENTITY_KEY, tenants);
 
-  auditLog.appendEntry(createAuditEntry(
+  await auditLog.appendEntry(createAuditEntry(
     'tenant:set-active', session.userId, session.tenantId,
     `Set tenant ${id} active=${active}`,
   ));

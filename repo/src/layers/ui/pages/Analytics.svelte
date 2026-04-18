@@ -3,6 +3,7 @@
     getAttendanceMetrics, getAttendanceByClass, getAttendanceByMember,
     getDataQuality, getAlerts, getEffectiveRangeDays,
     exportAttendanceCsv, exportAttendanceExcel, exportClassCsv, exportClassExcel,
+    getLeaderboard, getLeaderboardSettings, saveLeaderboardSettings,
   } from '../../application-services/analytics-service.js';
   import { checkPermission } from '../../application-services/auth-service.js';
   import { getPref, setPref } from '../../application-services/preferences-service.js';
@@ -13,6 +14,8 @@
   let byMember = $state([]);
   let quality = $state(null);
   let rangeDays = $state(365);
+  let leaderboard = $state([]);
+  let lbSettings = $state({ metric: 'points', limit: 10, minAttendance: 0 });
   let loading = $state(true);
   let canExport = $derived(checkPermission('analytics:export'));
   let tab = $state(getPref('analytics.tab', 'attendance'));
@@ -20,16 +23,24 @@
   async function loadData() {
     loading = true;
     try {
-      [metrics, byClass, byMember, quality, rangeDays] = await Promise.all([
+      [metrics, byClass, byMember, quality, rangeDays, leaderboard, lbSettings] = await Promise.all([
         getAttendanceMetrics(),
         getAttendanceByClass(),
         getAttendanceByMember(),
         getDataQuality(),
         getEffectiveRangeDays(),
+        getLeaderboard(),
+        getLeaderboardSettings(),
       ]);
     } catch { /* keep defaults */ }
     loading = false;
   }
+
+  async function applyLbSettings() {
+    await saveLeaderboardSettings(lbSettings);
+    leaderboard = await getLeaderboard();
+  }
+
   loadData();
 </script>
 
@@ -44,6 +55,7 @@
 <div class="tabs">
   <button class:active={tab === 'attendance'} onclick={() => { tab = 'attendance'; setPref('analytics.tab', tab); }}>Attendance</button>
   <button class:active={tab === 'quality'} onclick={() => { tab = 'quality'; setPref('analytics.tab', tab); }}>Data Quality</button>
+  <button class:active={tab === 'leaderboard'} onclick={() => { tab = 'leaderboard'; setPref('analytics.tab', tab); }}>Leaderboard</button>
 </div>
 
 {#if tab === 'attendance'}
@@ -83,6 +95,43 @@
     <div class="table-wrap"><table>
       <thead><tr><th>Member</th><th>Total</th><th>On Time</th><th>Late</th><th>Missed</th><th>On Time %</th><th>Late %</th><th>Missed %</th></tr></thead>
       <tbody>{#each byMember as row}<tr><td>{row.memberName}</td><td class="num">{row.total}</td><td class="num">{row.onTime}</td><td class="num">{row.late}</td><td class="num">{row.missed}</td><td class="num">{row.onTimeRate}%</td><td class="num">{row.lateRate}%</td><td class="num">{row.missedRate}%</td></tr>{/each}</tbody>
+    </table></div>
+  </section>
+{/if}
+
+{#if tab === 'leaderboard'}
+  <section>
+    <div class="section-header"><h2>Leaderboard</h2></div>
+    <div class="lb-controls">
+      <label>Metric:
+        <select bind:value={lbSettings.metric}>
+          <option value="points">Points</option>
+          <option value="attendance">On-Time Attendance</option>
+        </select>
+      </label>
+      <label>Top:
+        <input type="number" min="1" max="100" bind:value={lbSettings.limit} style="width:60px" />
+      </label>
+      <label>Min check-ins:
+        <input type="number" min="0" bind:value={lbSettings.minAttendance} style="width:60px" />
+      </label>
+      <button onclick={applyLbSettings}>Apply</button>
+    </div>
+    <div class="table-wrap"><table>
+      <thead><tr><th>#</th><th>Member</th><th>Tier</th><th>Score</th><th>Total Check-ins</th><th>On-Time</th></tr></thead>
+      <tbody>
+        {#each leaderboard as row}
+          <tr>
+            <td class="num">{row.rank}</td>
+            <td>{row.memberName}</td>
+            <td>{row.tier}</td>
+            <td class="num">{row.score}</td>
+            <td class="num">{row.totalCheckins}</td>
+            <td class="num">{row.onTimeCheckins}</td>
+          </tr>
+        {/each}
+        {#if leaderboard.length === 0}<tr><td colspan="6" style="text-align:center;color:#94a3b8">No data</td></tr>{/if}
+      </tbody>
     </table></div>
   </section>
 {/if}
@@ -135,4 +184,8 @@
   .bar { flex: 1; height: 20px; background: #f1f5f9; border-radius: 4px; overflow: hidden; }
   .bar-fill { height: 100%; background: #3b82f6; border-radius: 4px; transition: width 0.3s; }
   .bar-val { width: 32px; text-align: right; font-size: 0.82rem; font-weight: 600; }
+  .lb-controls { display: flex; gap: 1rem; align-items: center; flex-wrap: wrap; margin-bottom: 0.75rem; font-size: 0.85rem; }
+  .lb-controls label { display: flex; align-items: center; gap: 0.35rem; }
+  .lb-controls select, .lb-controls input { border: 1px solid #cbd5e1; border-radius: 4px; padding: 0.2rem 0.35rem; }
+  .lb-controls button { padding: 0.3rem 0.75rem; background: #3b82f6; color: #fff; border: none; border-radius: 4px; cursor: pointer; font-size: 0.82rem; }
 </style>

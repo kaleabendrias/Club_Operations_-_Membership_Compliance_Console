@@ -38,7 +38,7 @@
 
   $effect(() => {
     if (member) {
-      form = { firstName: member.firstName, lastName: member.lastName, dob: member.dob, idType: member.idType, status: member.status };
+      form = { firstName: member.firstName, lastName: member.lastName, dob: member.dob, idType: member.idType, status: member.status, idNumber: '' };
       getCouponsForMember(member.id).then((c) => { coupons = c; });
       msg = '';
       editMode = false;
@@ -54,7 +54,9 @@
   async function saveProfile() {
     busy = true;
     try {
-      const result = await updateMemberProfile(member.id, form);
+      const updates = { ...form };
+      if (!updates.idNumber) delete updates.idNumber;
+      const result = await updateMemberProfile(member.id, updates);
       if (!result.ok) { flash(result.error, 'error'); return; }
       flash('Profile updated', 'ok');
       editMode = false;
@@ -191,6 +193,7 @@
                 {#each STATUSES as s}<option>{s}</option>{/each}
               </select>
             </label>
+            <label>ID Number <input bind:value={form.idNumber} placeholder="Leave blank to keep current ({member.idNumber ?? '—'})" disabled={busy} /></label>
           </div>
           <div class="btn-row">
             <button class="btn-primary" onclick={saveProfile} disabled={busy}>{busy ? 'Saving...' : 'Save'}</button>
@@ -203,7 +206,7 @@
             <dt>ID Type</dt><dd>{member.idType}</dd>
             <dt>Tier</dt><dd><span class="tier-badge tier-{member.tier.toLowerCase()}">{member.tier}</span></dd>
             <dt>Status</dt><dd class:inactive={member.status !== 'Active'}>{member.status}</dd>
-            <dt>Member ID</dt><dd><code>{member.id}</code></dd>
+            <dt>ID Number</dt><dd>{member.idNumber ?? '—'}</dd>
           </dl>
           {#if canWrite}
             <button class="btn-ghost" onclick={() => editMode = true}>Edit Profile</button>

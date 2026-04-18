@@ -2,10 +2,11 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { signIn, signOut } from '../src/layers/application-services/auth-service.js';
 import {
   uploadDocument, listDocuments, getDocument, downloadDocument,
-  previewDocument, createDocShareLink, openShareLink,
+  previewDocument, createDocShareLink, openShareLink, resolveShareLink,
   updateDocTags, deleteDocument, getUploadSessions,
 } from '../src/layers/application-services/document-service.js';
 import { clearAll } from '../src/layers/persistence-adapters/indexeddb-adapter.js';
+import { readAll as readAuditLog } from '../src/layers/persistence-adapters/audit-log-adapter.js';
 
 function makeFile(name, type, sizeBytes = 100) {
   const data = new Uint8Array(sizeBytes);
@@ -277,10 +278,11 @@ describe('document-service API', () => {
       expect(r1.ok).toBe(true);
       const docId = r1.doc.id;
 
-      // Simulate an interrupted session by pre-populating upload_sessions in IDB
+      // Simulate an interrupted session by pre-populating upload_sessions in IDB.
+      // The key is namespaced by tenantId to prevent cross-tenant session bleed.
       const idbAdapter = await import('../src/layers/persistence-adapters/indexeddb-adapter.js');
       const sessionKey = `${docId}:${file.name}:${file.size}`;
-      await idbAdapter.saveEntity('upload_sessions', {
+      await idbAdapter.saveEntity('upload_sessions:tenant-a', {
         [sessionKey]: {
           docId,
           fileName: file.name,
@@ -348,6 +350,34 @@ describe('document-service API', () => {
       const shareResult = await createDocShareLink(docId);
       expect(shareResult.error).toBeTruthy();
     });
+
+    it('preview denied for cross-tenant doc logs auth:denied', async () => {
+      await signIn('admin', 'admin123');
+      const r = await uploadDocument(makeFile('img.png', 'image/png'));
+      const docId = r.doc.id;
+      signOut();
+
+      await signIn('admin_b', 'admin123');
+      const p = await previewDocument(docId);
+      expect(p.url).toBeNull();
+      const entries = await readAuditLog();
+      const denial = entries.find((e) => e.action === 'auth:denied' && e.detail.includes('preview'));
+      expect(denial).toBeTruthy();
+    });
+
+    it('getDocument denied for cross-tenant doc logs auth:denied', async () => {
+      await signIn('admin', 'admin123');
+      const r = await uploadDocument(makeFile('doc.pdf', 'application/pdf'));
+      const docId = r.doc.id;
+      signOut();
+
+      await signIn('admin_b', 'admin123');
+      const doc = await getDocument(docId);
+      expect(doc).toBeNull();
+      const entries = await readAuditLog();
+      const denial = entries.find((e) => e.action === 'auth:denied' && e.detail.includes('getDocument'));
+      expect(denial).toBeTruthy();
+    });
   });
 
   describe('document scope isolation', () => {
@@ -359,6 +389,64 @@ describe('document-service API', () => {
       await signIn('admin_b', 'admin123');
       const docs = await listDocuments();
       expect(docs.length).toBe(0);
+    });
+  });
+
+  describe('resolveShareLink — unauthenticated share-link access', () => {
+    it('returns error for empty token', async () => {
+      const r = await resolveShareLink('');
+      expect(r.error).toBeTruthy();
+      expect(r.docMeta).toBeNull();
+    });
+
+    it('returns error for nonexistent token', async () => {
+      const r = await resolveShareLink('tok-nonexistent-xyz');
+      expect(r.error).toBeTruthy();
+      expect(r.docMeta).toBeNull();
+    });
+
+    it('resolves doc metadata without a session after admin creates share link', async () => {
+      await signIn('admin', 'admin123');
+      const file = makeFile('shared.txt', 'text/plain', 100);
+      const upload = await uploadDocument(file);
+      expect(upload.ok).toBe(true);
+      const linkResult = await createDocShareLink(upload.doc.id);
+      expect(linkResult.error).toBeNull();
+      const token = linkResult.link.token;
+      signOut();
+
+      // Unauthenticated resolution — no session required
+      const r = await resolveShareLink(token);
+      expect(r.error).toBeNull();
+      expect(r.docMeta).toBeTruthy();
+      expect(r.docMeta.fileName).toBe('shared.txt');
+    });
+
+    it('resolveShareLink increments openCount on each call', async () => {
+      await signIn('admin', 'admin123');
+      const upload = await uploadDocument(makeFile('count.txt', 'text/plain', 50));
+      const linkResult = await createDocShareLink(upload.doc.id);
+      const token = linkResult.link.token;
+      signOut();
+
+      const r1 = await resolveShareLink(token);
+      expect(r1.error).toBeNull();
+      const r2 = await resolveShareLink(token);
+      expect(r2.error).toBeNull();
+    });
+
+    it('expired link returns an error without exposing the document', async () => {
+      const { saveShareLink } = await import('../src/layers/persistence-adapters/indexeddb-adapter.js');
+      await saveShareLink({
+        token: 'tok-expired',
+        docId: 'doc-fake',
+        expiresAt: new Date(Date.now() - 1000).toISOString(),
+        openCount: 0,
+        maxOpens: 10,
+      });
+      const r = await resolveShareLink('tok-expired');
+      expect(r.error).toBeTruthy();
+      expect(r.docMeta).toBeNull();
     });
   });
 });

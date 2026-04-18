@@ -2,6 +2,8 @@
   {
     "id": "cert-001",
     "tenantId": "tenant-a",
+    "locationId": "loc-main",
+    "teamId": "team-swim",
     "memberId": "mbr-001",
     "name": "Lifeguard Certification",
     "steps": [
@@ -20,6 +22,8 @@
   {
     "id": "cert-002",
     "tenantId": "tenant-a",
+    "locationId": "loc-main",
+    "teamId": null,
     "memberId": "mbr-004",
     "name": "CPR/First Aid",
     "steps": [

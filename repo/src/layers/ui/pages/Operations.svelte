@@ -177,7 +177,19 @@
 
   {#if notifications.length > 0}
     <div class="notif-section">
-      <h3>Notifications</h3>
+      <div class="notif-header">
+        <h3>Notifications</h3>
+        <div class="notif-actions">
+          <button class="btn-sm" onclick={() => window.print()}>Print</button>
+          <button class="btn-sm" onclick={() => {
+            const text = notifications.join('\n');
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
+            a.download = `notifications_${Date.now()}.txt`;
+            a.click();
+          }}>Export</button>
+        </div>
+      </div>
       {#each notifications as n}
         <div class="notif">{n}</div>
       {/each}
@@ -262,6 +274,9 @@
   .btn-missed { background: #f59e0b; }
   .btn-danger { background: #ef4444; }
   .notif-section { margin-top: 1rem; }
+  .notif-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.4rem; }
+  .notif-header h3 { margin: 0; }
+  .notif-actions { display: flex; gap: 0.4rem; }
   .notif { background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 6px; padding: 0.4rem 0.6rem; font-size: 0.82rem; margin-bottom: 0.3rem; }
   .cert-card { background: #fff; border: 1px solid #e2e8f0; border-radius: 8px; padding: 1rem; margin-bottom: 0.75rem; }
   .cert-header { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; }

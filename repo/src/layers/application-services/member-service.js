@@ -16,17 +16,21 @@ import * as cryptoAdapter from '../persistence-adapters/crypto-adapter.js';
 import * as auditLog from '../persistence-adapters/audit-log-adapter.js';
 import { loadSeedMembers } from '../persistence-adapters/seed-loader.js';
 import { maskValue } from '../domain-rules/compliance.js';
-import { authorize, getSession, checkPermission } from './auth-service.js';
+import { authorize, authorizeWithLog, getSession, checkPermission } from './auth-service.js';
 
 const ENTITY_KEY = 'members';
 
-/** Apply masking to sensitive fields for roles that lack member:write. */
+/** Apply masking to sensitive fields. idNumber is always masked regardless of role. */
 function applyMaskingPolicy(member) {
-  if (checkPermission('member:write')) return member;
+  const hasWriteAccess = checkPermission('member:write');
   const masked = { ...member };
   for (const field of SENSITIVE_FIELDS) {
     if (masked[field] !== null && masked[field] !== undefined) {
-      masked[field] = field === 'storedValue' ? 0 : maskValue(field, masked[field]);
+      if (field === 'idNumber') {
+        masked[field] = maskValue(field, masked[field]);
+      } else if (!hasWriteAccess) {
+        masked[field] = field === 'storedValue' ? 0 : maskValue(field, masked[field]);
+      }
     }
   }
   return masked;
@@ -108,7 +112,11 @@ export async function getMemberById(id) {
   const item = raw.find((m) => m.id === id);
   if (!item) return { member: null, error: 'Member not found' };
   const auth = authorize('member:read', item);
-  if (!auth.allowed) return { member: null, error: auth.reason };
+  if (!auth.allowed) {
+    const s = getSession();
+    if (s) await auditLog.appendEntry(createAuditEntry('auth:denied', s.userId, s.tenantId, `Denied member:read for member ${id}`));
+    return { member: null, error: auth.reason };
+  }
   const decrypted = await decryptSensitiveFields(item);
   return { member: applyMaskingPolicy(createMember(decrypted)), error: null };
 }
@@ -118,10 +126,10 @@ export async function updateMemberProfile(id, updates) {
   const raw = await loadAllRaw();
   const idx = raw.findIndex((m) => m.id === id);
   if (idx === -1) return { ok: false, error: 'Member not found' };
-  const auth = authorize('member:write', raw[idx]);
+  const auth = await authorizeWithLog('member:write', raw[idx]);
   if (!auth.allowed) return { ok: false, error: auth.reason };
 
-  const allowed = ['firstName', 'lastName', 'dob', 'idType', 'status'];
+  const allowed = ['firstName', 'lastName', 'dob', 'idType', 'idNumber', 'status'];
   for (const key of Object.keys(updates)) {
     if (allowed.includes(key)) {
       raw[idx][key] = updates[key];
@@ -137,7 +145,7 @@ export async function changeMemberTier(id, newTier) {
   const raw = await loadAllRaw();
   const idx = raw.findIndex((m) => m.id === id);
   if (idx === -1) return { ok: false, error: 'Member not found' };
-  const auth = authorize('member:change-tier', raw[idx]);
+  const auth = await authorizeWithLog('member:change-tier', raw[idx]);
   if (!auth.allowed) return { ok: false, error: auth.reason };
 
   const m = await decryptSensitiveFields(raw[idx]);
@@ -154,7 +162,7 @@ export async function adjustPoints(id, delta) {
   const raw = await loadAllRaw();
   const idx = raw.findIndex((m) => m.id === id);
   if (idx === -1) return { ok: false, error: 'Member not found' };
-  const auth = authorize('balance:adjust', raw[idx]);
+  const auth = await authorizeWithLog('balance:adjust', raw[idx]);
   if (!auth.allowed) return { ok: false, error: auth.reason };
 
   const newVal = raw[idx].points + delta;
@@ -168,20 +176,39 @@ export async function adjustPoints(id, delta) {
  * Adjust stored-value balance. Blocked by risk flags unless admin override.
  */
 export async function adjustStoredValue(id, delta, adminOverride = false) {
+  const session = getSession();
   const raw = await loadAllRaw();
   const idx = raw.findIndex((m) => m.id === id);
   if (idx === -1) return { ok: false, error: 'Member not found' };
   const auth = authorize('balance:adjust', raw[idx]);
-  if (!auth.allowed) return { ok: false, error: auth.reason };
+  if (!auth.allowed) {
+    if (session) {
+      await auditLog.appendEntry(createAuditEntry(
+        'auth:denied', session.userId, session.tenantId,
+        `Denied balance:adjust for member ${id}`,
+      ));
+    }
+    return { ok: false, error: auth.reason };
+  }
 
   const m = await decryptSensitiveFields(raw[idx]);
-  if (hasRiskBlock(createMember(m)) && delta < 0 && !adminOverride) {
-    return {
-      ok: false,
-      error: 'RISK_BLOCK',
-      riskFlags: m.riskFlags,
-      blacklisted: m.blacklisted,
-    };
+  if (hasRiskBlock(createMember(m)) && delta < 0) {
+    if (!adminOverride) {
+      return {
+        ok: false,
+        error: 'RISK_BLOCK',
+        riskFlags: m.riskFlags,
+        blacklisted: m.blacklisted,
+      };
+    }
+    const overrideAuth = authorize('risk:override', raw[idx]);
+    if (!overrideAuth.allowed) {
+      await auditLog.appendEntry(createAuditEntry(
+        'auth:denied', session.userId, session.tenantId,
+        `Denied risk:override for member ${id}`,
+      ));
+      return { ok: false, error: overrideAuth.reason };
+    }
   }
 
   const check = validateStoredValue(m.tier, m.storedValue, delta);
@@ -215,7 +242,7 @@ export async function setBlacklisted(id, blacklisted) {
   const raw = await loadAllRaw();
   const idx = raw.findIndex((m) => m.id === id);
   if (idx === -1) return { ok: false, error: 'Member not found' };
-  const auth = authorize('risk:override', raw[idx]);
+  const auth = await authorizeWithLog('risk:override', raw[idx]);
   if (!auth.allowed) return { ok: false, error: auth.reason };
   raw[idx].blacklisted = blacklisted;
   await saveAll(raw);
@@ -227,7 +254,7 @@ export async function setRiskFlags(id, flags) {
   const raw = await loadAllRaw();
   const idx = raw.findIndex((m) => m.id === id);
   if (idx === -1) return { ok: false, error: 'Member not found' };
-  const auth = authorize('risk:override', raw[idx]);
+  const auth = await authorizeWithLog('risk:override', raw[idx]);
   if (!auth.allowed) return { ok: false, error: auth.reason };
   raw[idx].riskFlags = [...flags];
   await saveAll(raw);

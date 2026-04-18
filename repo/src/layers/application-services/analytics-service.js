@@ -8,14 +8,17 @@ import {
   computeAttendanceMetrics, attendanceByClass, attendanceByMember,
   computeDataQuality, checkThresholdBreaches, shouldDegrade, buildCsvString,
 } from '../domain-rules/analytics.js';
+import { computeLeaderboard, DEFAULT_LEADERBOARD_RULES } from '../domain-rules/leaderboard.js';
 import * as idb from '../persistence-adapters/indexeddb-adapter.js';
 import * as storage from '../persistence-adapters/local-storage-adapter.js';
 import { downloadString } from '../persistence-adapters/export-adapter.js';
 import { buildExcelXml } from '../persistence-adapters/export-adapter.js';
 import { loadSeedMembers, loadSeedEvents, loadSeedCheckins, loadSeedConfig } from '../persistence-adapters/seed-loader.js';
+import { createAuditEntry } from '../domain-rules/compliance.js';
+import * as auditLog from '../persistence-adapters/audit-log-adapter.js';
 import { authorize, getSession } from './auth-service.js';
 
-const DEGRADE_ACK_KEY = 'degrade_ack';
+function degradeAckKey(tenantId) { return `degrade_ack:${tenantId}`; }
 
 async function loadMembers() {
   return (await idb.loadEntity('members')) ?? loadSeedMembers();
@@ -50,6 +53,8 @@ export async function getAttendanceMetrics(filters = {}) {
 export async function getAttendanceByClass() {
   const session = getSession();
   if (!session) return [];
+  const auth = authorize('analytics:read', { tenantId: session.tenantId });
+  if (!auth.allowed) return [];
   const checkins = (await loadCheckins()).filter((c) => c.tenantId === session.tenantId);
   const events = (await loadEvents()).filter((e) => e.tenantId === session.tenantId);
   return attendanceByClass(checkins, events);
@@ -58,6 +63,8 @@ export async function getAttendanceByClass() {
 export async function getAttendanceByMember() {
   const session = getSession();
   if (!session) return [];
+  const auth = authorize('analytics:read', { tenantId: session.tenantId });
+  if (!auth.allowed) return [];
   const checkins = (await loadCheckins()).filter((c) => c.tenantId === session.tenantId);
   const events = (await loadEvents()).filter((e) => e.tenantId === session.tenantId);
   const members = (await loadMembers()).filter((m) => m.tenantId === session.tenantId);
@@ -69,6 +76,8 @@ export async function getAttendanceByMember() {
 export async function getDataQuality() {
   const session = getSession();
   if (!session) return null;
+  const auth = authorize('analytics:read', { tenantId: session.tenantId });
+  if (!auth.allowed) return null;
 
   const members = (await loadMembers()).filter((m) => m.tenantId === session.tenantId);
   const checkins = (await loadCheckins()).filter((c) => c.tenantId === session.tenantId);
@@ -86,20 +95,63 @@ export async function getAlerts() {
 }
 
 export async function isDegraded() {
+  const session = getSession();
   const alerts = await getAlerts();
-  const ack = storage.load(DEGRADE_ACK_KEY) ?? false;
+  const ack = session ? (storage.load(degradeAckKey(session.tenantId)) ?? false) : false;
   return shouldDegrade(alerts, ack);
 }
 
 export function acknowledgeDegradation() {
-  storage.save(DEGRADE_ACK_KEY, true);
+  const session = getSession();
+  if (!session) return;
+  storage.save(degradeAckKey(session.tenantId), true);
 }
 
 export async function getEffectiveRangeDays() {
+  const session = getSession();
+  if (!session) return 0;
+  const auth = authorize('analytics:read', { tenantId: session.tenantId });
+  if (!auth.allowed) return 0;
   const config = await loadConfig();
   const settings = config?.settings?.analytics ?? {};
   if (await isDegraded()) return settings.degradedRangeDays ?? 90;
   return settings.defaultRangeDays ?? 365;
+}
+
+// ── Leaderboard ─────────────────────────────────────────
+
+function leaderboardKey(tenantId) { return `leaderboard_settings:${tenantId}`; }
+
+export async function getLeaderboardSettings() {
+  const session = getSession();
+  if (!session) return { ...DEFAULT_LEADERBOARD_RULES };
+  return (await idb.loadEntity(leaderboardKey(session.tenantId))) ?? { ...DEFAULT_LEADERBOARD_RULES };
+}
+
+export async function saveLeaderboardSettings(settings) {
+  const session = getSession();
+  if (!session) return { ok: false, error: 'Not signed in' };
+  const auth = authorize('analytics:read', { tenantId: session.tenantId });
+  if (!auth.allowed) {
+    await auditLog.appendEntry(createAuditEntry(
+      'auth:denied', session.userId, session.tenantId,
+      `Denied analytics:read (saveLeaderboardSettings)`,
+    ));
+    return { ok: false, error: auth.reason };
+  }
+  await idb.saveEntity(leaderboardKey(session.tenantId), settings);
+  return { ok: true, error: null };
+}
+
+export async function getLeaderboard() {
+  const session = getSession();
+  if (!session) return [];
+  const auth = authorize('analytics:read', { tenantId: session.tenantId });
+  if (!auth.allowed) return [];
+  const members = (await loadMembers()).filter((m) => m.tenantId === session.tenantId);
+  const checkins = (await loadCheckins()).filter((c) => c.tenantId === session.tenantId);
+  const rules = await getLeaderboardSettings();
+  return computeLeaderboard(members, checkins, rules);
 }
 
 // ── Export ───────────────────────────────────────────────

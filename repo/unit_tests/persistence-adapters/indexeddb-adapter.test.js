@@ -3,6 +3,9 @@ import {
   saveDocMeta, getDocMetaByTenant, getDocMeta, deleteDoc,
   saveChunk, readAllChunks, saveShareLink, getShareLink,
   saveEntity, loadEntity, removeEntity, entityKeys, clearAll,
+  saveAuditEntry, getAuditEntries, getAuditEntriesByTenant,
+  getAuditEntriesByUser, countAuditEntries, countAuditEntriesByTenant,
+  clearAuditLog,
 } from '../../src/layers/persistence-adapters/indexeddb-adapter.js';
 
 describe('indexeddb-adapter', () => {
@@ -110,6 +113,98 @@ describe('indexeddb-adapter', () => {
       await saveEntity('x', 123);
       await clearAll();
       expect(await loadEntity('x')).toBeNull();
+    });
+  });
+
+  describe('audit log store', () => {
+    const e1 = { id: 'aud-1', tenantId: 'tenant-a', userId: 'u1', action: 'test', timestamp: '2026-01-01T00:00:00.000Z' };
+    const e2 = { id: 'aud-2', tenantId: 'tenant-b', userId: 'u2', action: 'test', timestamp: '2026-01-02T00:00:00.000Z' };
+
+    // clearAll() intentionally preserves audit entries; clear explicitly here.
+    beforeEach(async () => { await clearAuditLog(); });
+
+    it('saves and retrieves audit entries', async () => {
+      await saveAuditEntry(e1);
+      const all = await getAuditEntries();
+      expect(all.find((e) => e.id === 'aud-1')).toBeTruthy();
+    });
+
+    it('returns newest first by default', async () => {
+      await saveAuditEntry(e1);
+      await saveAuditEntry(e2);
+      const entries = await getAuditEntries();
+      expect(entries[0].id).toBe('aud-2');
+    });
+
+    it('returns oldest first when newestFirst=false', async () => {
+      await saveAuditEntry(e1);
+      await saveAuditEntry(e2);
+      const entries = await getAuditEntries(false);
+      expect(entries[0].id).toBe('aud-1');
+    });
+
+    it('filters by tenantId', async () => {
+      await saveAuditEntry(e1);
+      await saveAuditEntry(e2);
+      const tenantA = await getAuditEntriesByTenant('tenant-a');
+      expect(tenantA.length).toBe(1);
+      expect(tenantA[0].id).toBe('aud-1');
+    });
+
+    it('filters by userId', async () => {
+      await saveAuditEntry(e1);
+      await saveAuditEntry(e2);
+      const u1 = await getAuditEntriesByUser('u1');
+      expect(u1.length).toBe(1);
+      expect(u1[0].id).toBe('aud-1');
+    });
+
+    it('counts all entries', async () => {
+      await saveAuditEntry(e1);
+      await saveAuditEntry(e2);
+      expect(await countAuditEntries()).toBe(2);
+    });
+
+    it('counts entries by tenant', async () => {
+      await saveAuditEntry(e1);
+      await saveAuditEntry(e2);
+      expect(await countAuditEntriesByTenant('tenant-a')).toBe(1);
+      expect(await countAuditEntriesByTenant('tenant-b')).toBe(1);
+    });
+
+    it('clearAuditLog removes all entries', async () => {
+      await saveAuditEntry(e1);
+      await clearAuditLog();
+      expect(await countAuditEntries()).toBe(0);
+    });
+
+    it('clearAll preserves audit entries (audit log is immutable)', async () => {
+      await saveAuditEntry(e1);
+      await clearAll();
+      expect(await countAuditEntries()).toBe(1);
+    });
+
+    it('returns empty array when no entries', async () => {
+      expect(await getAuditEntries()).toEqual([]);
+      expect(await getAuditEntriesByTenant('x')).toEqual([]);
+      expect(await getAuditEntriesByUser('x')).toEqual([]);
+    });
+
+    it('getAuditEntriesByTenant sorts multiple same-tenant entries', async () => {
+      const ea = { id: 'a1', tenantId: 'tx', userId: 'u1', action: 'x', timestamp: '2026-01-01T00:00:00.000Z' };
+      const eb = { id: 'a2', tenantId: 'tx', userId: 'u1', action: 'x', timestamp: '2026-01-02T00:00:00.000Z' };
+      await saveAuditEntry(ea);
+      await saveAuditEntry(eb);
+      const entries = await getAuditEntriesByTenant('tx');
+      expect(entries.length).toBe(2);
+      expect(entries[0].id).toBe('a2');
+    });
+
+    it('getAuditEntriesByUser returns entries for user', async () => {
+      await saveAuditEntry({ id: 'u1a', tenantId: 'ta', userId: 'usr1', action: 'x', timestamp: '2026-01-01T00:00:00.000Z' });
+      const entries = await getAuditEntriesByUser('usr1');
+      expect(entries.length).toBe(1);
+      expect(entries[0].id).toBe('u1a');
     });
   });
 });

@@ -167,6 +167,7 @@ describe('Business config hot-update', () => {
   beforeEach(async () => { localStorage.clear(); sessionStorage.clear(); await clearAll(); });
 
   it('loads seed business config with rate plans', async () => {
+    await signIn('admin', 'admin123');
     const plans = await getRatePlans();
     expect(plans.length).toBe(5);
   });
@@ -188,12 +189,14 @@ describe('Business config hot-update', () => {
   });
 
   it('computes total with taxes', async () => {
+    await signIn('admin', 'admin123');
     const result = await computeTotal(100, 'ratePlans');
     expect(result.total).toBeGreaterThan(100);
     expect(result.taxes.length).toBeGreaterThan(0);
   });
 
   it('dictionary lookup works', async () => {
+    await signIn('admin', 'admin123');
     const cats = await lookupDictionary('classCategories');
     expect(cats).toContain('Aquatics');
   });

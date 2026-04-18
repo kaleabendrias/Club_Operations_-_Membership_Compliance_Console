@@ -23,6 +23,7 @@ export function createMember(raw) {
     lastName: raw.lastName,
     dob: raw.dob,
     idType: raw.idType,
+    idNumber: raw.idNumber ?? null,
     tier: raw.tier,
     status: raw.status,
     points: raw.points,

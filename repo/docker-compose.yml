@@ -18,3 +18,23 @@ services:
       - "8080:8080"
     depends_on:
       - app
+
+  # Mock API service — exposes the virtual HTTP contract layer on port 3001.
+  # api_tests/mock-server.js wraps the real application-service functions with a
+  # genuine Node.js HTTP server, providing an actual TCP network boundary for
+  # contract tests without a separate database process.
+  # The automated test suite starts this server in-process (shared fake-indexeddb
+  # state) via beforeAll(); this service definition lets it run standalone for
+  # manual exploration or external tooling:
+  #   docker-compose --profile dev-api up mock-api
+  mock-api:
+    build:
+      context: .
+      dockerfile: Dockerfile.test
+    command: >
+      node --experimental-vm-modules -e
+      "import('./api_tests/mock-server.js').then(m => m.startMockServer(3001).then(({port}) => console.log('Mock API listening on port', port)))"
+    ports:
+      - "3001:3001"
+    profiles:
+      - dev-api

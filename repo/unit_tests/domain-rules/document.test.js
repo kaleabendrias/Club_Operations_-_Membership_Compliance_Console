@@ -129,6 +129,8 @@ describe('document domain rules', () => {
     it('matches by tag', () => expect(docMatchesQuery(doc, 'finance')).toBe(true));
     it('matches by memberId', () => expect(docMatchesQuery(doc, 'mbr-001')).toBe(true));
     it('matches by mime subtype', () => expect(docMatchesQuery(doc, 'pdf')).toBe(true));
+    it('matches by uploadedBy', () => expect(docMatchesQuery(doc, 'u1')).toBe(true));
+    it('matches by uploadedAt', () => expect(docMatchesQuery(doc, '2026-01-01')).toBe(true));
     it('no match', () => expect(docMatchesQuery(doc, 'zzzzz')).toBe(false));
   });
 

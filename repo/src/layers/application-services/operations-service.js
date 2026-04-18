@@ -68,13 +68,23 @@ export async function getEventById(id) {
   const event = events.find((e) => e.id === id) ?? null;
   if (!event) return null;
   const auth = authorize('ops:read', event);
-  if (!auth.allowed) return null;
+  if (!auth.allowed) {
+    await auditLog.appendEntry(createAuditEntry('auth:denied', session.userId, session.tenantId, `Denied ops:read for event ${id}`));
+    return null;
+  }
   return event;
 }
 
 // ── Field Templates ─────────────────────────────────────
 
 export async function getFieldTemplates() {
+  const session = getSession();
+  if (!session) return {};
+  const auth = authorize('ops:read', { tenantId: session.tenantId });
+  if (!auth.allowed) {
+    await auditLog.appendEntry(createAuditEntry('auth:denied', session.userId, session.tenantId, 'Denied ops:read (getFieldTemplates)'));
+    return {};
+  }
   await ensureSeeded(TEMPLATES_KEY, loadSeedFieldTemplates);
   return (await idb.loadEntity(TEMPLATES_KEY)) ?? {};
 }
@@ -93,7 +103,10 @@ export async function getCheckins(eventId) {
   const event = events.find((e) => e.id === eventId);
   if (!event) return [];
   const auth = authorize('ops:read', event);
-  if (!auth.allowed) return [];
+  if (!auth.allowed) {
+    await auditLog.appendEntry(createAuditEntry('auth:denied', session.userId, session.tenantId, `Denied ops:read (getCheckins) for event ${eventId}`));
+    return [];
+  }
   const checkins = await loadCheckins();
   return checkins.filter((c) => c.eventId === eventId);
 }
@@ -115,11 +128,26 @@ export async function performCheckIn(eventId, memberId, checkInTime) {
 
   const auth = authorize('ops:checkin', event);
   if (!auth.allowed) {
-    auditLog.appendEntry(createAuditEntry(
+    await auditLog.appendEntry(createAuditEntry(
       'auth:denied', session.userId, session.tenantId,
       `Denied ops:checkin for event ${eventId}`,
     ));
     return { ok: false, error: auth.reason };
+  }
+
+  // Object-level authorization: validate the target member's tenant and scope
+  const allMembers = (await idb.loadEntity('members')) ?? [];
+  const targetMember = allMembers.find((m) => m.id === memberId);
+  if (!targetMember || targetMember.tenantId !== session.tenantId) {
+    return { ok: false, error: 'Member not found' };
+  }
+  const memberScopeAuth = authorize('ops:read', targetMember);
+  if (!memberScopeAuth.allowed) {
+    await auditLog.appendEntry(createAuditEntry(
+      'auth:denied', session.userId, session.tenantId,
+      `Denied ops:checkin: member ${memberId} outside scope`,
+    ));
+    return { ok: false, error: 'Member not found' };
   }
 
   const config = await loadConfig();
@@ -150,7 +178,7 @@ export async function performCheckIn(eventId, memberId, checkInTime) {
   all.push(entry);
   await idb.saveEntity(CHECKINS_KEY, all);
 
-  auditLog.appendEntry(createAuditEntry(
+  await auditLog.appendEntry(createAuditEntry(
     'ops:checkin', session.userId, session.tenantId,
     `Check-in ${memberId} to ${event.name}: ${status}`,
   ));
@@ -168,11 +196,26 @@ export async function markMissed(eventId, memberId) {
 
   const auth = authorize('ops:checkin', event);
   if (!auth.allowed) {
-    auditLog.appendEntry(createAuditEntry(
+    await auditLog.appendEntry(createAuditEntry(
       'auth:denied', session.userId, session.tenantId,
       `Denied ops:checkin (markMissed) for event ${eventId}`,
     ));
     return { ok: false, error: auth.reason };
+  }
+
+  // Object-level authorization: validate the target member's tenant and scope
+  const allMembers = (await idb.loadEntity('members')) ?? [];
+  const targetMember = allMembers.find((m) => m.id === memberId);
+  if (!targetMember || targetMember.tenantId !== session.tenantId) {
+    return { ok: false, error: 'Member not found' };
+  }
+  const memberScopeAuth = authorize('ops:read', targetMember);
+  if (!memberScopeAuth.allowed) {
+    await auditLog.appendEntry(createAuditEntry(
+      'auth:denied', session.userId, session.tenantId,
+      `Denied ops:checkin (markMissed): member ${memberId} outside scope`,
+    ));
+    return { ok: false, error: 'Member not found' };
   }
 
   const all = await loadCheckins();
@@ -191,7 +234,7 @@ export async function markMissed(eventId, memberId) {
   all.push(entry);
   await idb.saveEntity(CHECKINS_KEY, all);
 
-  auditLog.appendEntry(createAuditEntry(
+  await auditLog.appendEntry(createAuditEntry(
     'ops:mark-missed', session.userId, session.tenantId,
     `Marked ${memberId} missed for event ${event.name}`,
   ));
@@ -213,9 +256,11 @@ export async function getCertifications(memberId) {
   const session = getSession();
   if (!session) return [];
   const certs = await loadCerts();
-  return certs.filter(
-    (c) => c.tenantId === session.tenantId && (!memberId || c.memberId === memberId)
-  );
+  return certs.filter((c) => {
+    if (memberId && c.memberId !== memberId) return false;
+    const auth = authorize('ops:read', c);
+    return auth.allowed;
+  });
 }
 
 export async function getCertById(certId) {
@@ -224,7 +269,11 @@ export async function getCertById(certId) {
   const certs = await loadCerts();
   const cert = certs.find((c) => c.id === certId) ?? null;
   if (!cert) return null;
-  if (cert.tenantId !== session.tenantId) return null;
+  const auth = authorize('ops:read', cert);
+  if (!auth.allowed) {
+    await auditLog.appendEntry(createAuditEntry('auth:denied', session.userId, session.tenantId, `Denied ops:read for cert ${certId}`));
+    return null;
+  }
   return cert;
 }
 
@@ -232,20 +281,20 @@ export async function approveStep(certId, stepIndex, notes) {
   const session = getSession();
   if (!session) return { ok: false, error: 'Not signed in' };
 
-  const auth = authorize('ops:cert-approve', { tenantId: session.tenantId, locationId: session.locationId });
+  const all = await loadCerts();
+  const idx = all.findIndex((c) => c.id === certId);
+  if (idx === -1) return { ok: false, error: 'Certification not found' };
+
+  const cert = all[idx];
+  const auth = authorize('ops:cert-approve', cert);
   if (!auth.allowed) {
-    auditLog.appendEntry(createAuditEntry(
+    await auditLog.appendEntry(createAuditEntry(
       'auth:denied', session.userId, session.tenantId,
       `Denied ops:cert-approve for cert ${certId}`,
     ));
     return { ok: false, error: auth.reason };
   }
 
-  const all = await loadCerts();
-  const idx = all.findIndex((c) => c.id === certId);
-  if (idx === -1) return { ok: false, error: 'Certification not found' };
-
-  const cert = all[idx];
   if (cert.tenantId !== session.tenantId) return { ok: false, error: 'Certification not found' };
 
   const step = cert.steps[stepIndex];
@@ -272,7 +321,7 @@ export async function approveStep(certId, stepIndex, notes) {
 
   await idb.saveEntity(CERTS_KEY, all);
 
-  auditLog.appendEntry(createAuditEntry(
+  await auditLog.appendEntry(createAuditEntry(
     'ops:cert-approve', session.userId, session.tenantId,
     `Approved step "${step.name}" for cert ${certId}`,
   ));
@@ -284,20 +333,20 @@ export async function rejectStep(certId, stepIndex, notes) {
   const session = getSession();
   if (!session) return { ok: false, error: 'Not signed in' };
 
-  const auth = authorize('ops:cert-approve', { tenantId: session.tenantId, locationId: session.locationId });
+  const all = await loadCerts();
+  const idx = all.findIndex((c) => c.id === certId);
+  if (idx === -1) return { ok: false, error: 'Certification not found' };
+
+  const cert = all[idx];
+  const auth = authorize('ops:cert-approve', cert);
   if (!auth.allowed) {
-    auditLog.appendEntry(createAuditEntry(
+    await auditLog.appendEntry(createAuditEntry(
       'auth:denied', session.userId, session.tenantId,
       `Denied ops:cert-approve (reject) for cert ${certId}`,
     ));
     return { ok: false, error: auth.reason };
   }
 
-  const all = await loadCerts();
-  const idx = all.findIndex((c) => c.id === certId);
-  if (idx === -1) return { ok: false, error: 'Certification not found' };
-
-  const cert = all[idx];
   if (cert.tenantId !== session.tenantId) return { ok: false, error: 'Certification not found' };
 
   const step = cert.steps[stepIndex];
@@ -314,7 +363,7 @@ export async function rejectStep(certId, stepIndex, notes) {
 
   await idb.saveEntity(CERTS_KEY, all);
 
-  auditLog.appendEntry(createAuditEntry(
+  await auditLog.appendEntry(createAuditEntry(
     'ops:cert-reject', session.userId, session.tenantId,
     `Rejected step "${step.name}" for cert ${certId}`,
   ));

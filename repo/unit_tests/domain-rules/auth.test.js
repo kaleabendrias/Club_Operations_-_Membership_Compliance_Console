@@ -59,8 +59,10 @@ describe('auth domain rules', () => {
     it('returns false for unknown action', () => {
       expect(hasPermission(ROLES.ADMINISTRATOR, 'nonexistent:action')).toBe(false);
     });
-    it('Coach has ops:checkin but not compliance:manage', () => {
-      expect(hasPermission(ROLES.COACH, 'ops:checkin')).toBe(true);
+    it('Coach has ops:read but not ops:checkin or compliance:manage', () => {
+      expect(hasPermission(ROLES.COACH, 'ops:read')).toBe(true);
+      expect(hasPermission(ROLES.COACH, 'ops:checkin')).toBe(false);
+      expect(hasPermission(ROLES.COACH, 'ops:cert-approve')).toBe(false);
       expect(hasPermission(ROLES.COACH, 'compliance:manage')).toBe(false);
     });
     it('Auditor has analytics:read', () => {

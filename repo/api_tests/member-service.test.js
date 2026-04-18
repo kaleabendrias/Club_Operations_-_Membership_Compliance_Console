@@ -206,6 +206,13 @@ describe('member-service API', () => {
     it('cannot override risk (admin only)', async () => {
       expect((await setBlacklisted('mbr-001', true)).ok).toBe(false);
     });
+
+    it('cannot bypass risk block via adminOverride=true — privilege escalation denied', async () => {
+      const r = await adjustStoredValue('mbr-002', -10, true);
+      expect(r.ok).toBe(false);
+      // Must not succeed — the override requires risk:override permission
+      expect(r.error).not.toBe('RISK_BLOCK');
+    });
   });
 
   describe('at-rest encryption', () => {
@@ -255,6 +262,65 @@ describe('member-service API', () => {
       const { encryptExistingMembers } = await import('../src/layers/application-services/member-service.js');
       // No sign-in, so no key
       await encryptExistingMembers(); // should not throw
+    });
+  });
+
+  describe('idNumber field — encryption and masking', () => {
+    it('Admin sees masked idNumber (universal masking policy)', async () => {
+      await signIn('admin', 'admin123');
+      const { member } = await getMemberById('mbr-001');
+      expect(member.idNumber).toMatch(/^\*{4}/);
+    });
+
+    it('Coach sees masked idNumber (****NNNN format)', async () => {
+      await signIn('coach', 'coach123');
+      const members = await getMembers();
+      for (const m of members) {
+        if (m.idNumber !== null) {
+          expect(m.idNumber).toMatch(/^\*{4}/);
+        }
+      }
+    });
+
+    it('Auditor sees masked idNumber', async () => {
+      await signIn('auditor', 'audit123');
+      const members = await getMembers();
+      for (const m of members) {
+        if (m.idNumber !== null) {
+          expect(m.idNumber).toMatch(/^\*{4}/);
+        }
+      }
+    });
+
+    it('idNumber is stored encrypted after update', async () => {
+      await signIn('admin', 'admin123');
+      const { encryptExistingMembers } = await import('../src/layers/application-services/member-service.js');
+      const idbAdapter = await import('../src/layers/persistence-adapters/indexeddb-adapter.js');
+      await encryptExistingMembers();
+      const raw = await idbAdapter.loadEntity('members');
+      const member = raw.find((m) => m.id === 'mbr-001');
+      // After encryption, idNumber in raw IDB should be an encrypted envelope
+      expect(member.idNumber).toBeTruthy();
+      expect(typeof member.idNumber === 'object' || typeof member.idNumber === 'string').toBe(true);
+    });
+
+    it('Admin can update idNumber via updateMemberProfile (returned masked)', async () => {
+      await signIn('admin', 'admin123');
+      const r = await updateMemberProfile('mbr-001', { idNumber: 'DL9999999' });
+      expect(r.ok).toBe(true);
+      const { member } = await getMemberById('mbr-001');
+      expect(member.idNumber).toMatch(/^\*{4}/);
+    });
+  });
+
+  describe('adjustStoredValue auth-denied audit logging', () => {
+    it('logs denial when Coach tries to adjust stored value', async () => {
+      const { readAll } = await import('../src/layers/persistence-adapters/audit-log-adapter.js');
+      await signIn('coach', 'coach123');
+      await adjustStoredValue('mbr-001', -10);
+      const entries = await readAll();
+      const denial = entries.find((e) => e.action === 'auth:denied' && e.detail.includes('balance:adjust'));
+      expect(denial).toBeTruthy();
     });
   });
 

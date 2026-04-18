@@ -13,8 +13,7 @@ export default defineConfig({
         'src/layers/domain-rules/**/*.js',
         'src/layers/persistence-adapters/**/*.js',
       ],
-      exclude: ['src/layers/persistence-adapters/seed-loader.js'],
-      reportsDirectory: 'coverage/unit',
+reportsDirectory: 'coverage/unit',
       reporter: ['text', 'text-summary', 'json', 'json-summary', 'lcov', 'html'],
       thresholds: {
         lines: 90,

@@ -147,6 +147,22 @@ describe('coupon-service API', () => {
     });
   });
 
+  describe('privilege escalation — non-admin cannot bypass risk block via adminOverride', () => {
+    it('Front Desk cannot bypass risk block via adminOverride=true', async () => {
+      await signIn('frontdesk', 'desk123');
+      const r = await redeemCoupon('cpn-002', true);
+      expect(r.ok).toBe(false);
+      // Must not succeed — the override requires risk:override permission
+      expect(r.error).not.toBe('RISK_BLOCK');
+    });
+
+    it('Admin with risk:override can override risk block', async () => {
+      await signIn('admin', 'admin123');
+      const r = await redeemCoupon('cpn-002', true);
+      expect(r.ok).toBe(true);
+    });
+  });
+
   describe('COUPON_VALUES', () => {
     it('exports fixed values', () => {
       expect(COUPON_VALUES).toEqual([5, 10, 20]);

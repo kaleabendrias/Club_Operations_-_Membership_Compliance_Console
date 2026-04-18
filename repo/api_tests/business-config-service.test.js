@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { signIn } from '../src/layers/application-services/auth-service.js';
+import { signIn, signOut } from '../src/layers/application-services/auth-service.js';
 import {
   getBusinessConfig, importBusinessConfig,
   getRatePlans, getRatePlan, getPaymentMethods,
@@ -15,7 +15,59 @@ describe('business-config-service API', () => {
     await clearAll();
   });
 
+  describe('unauthorized access', () => {
+    it('getBusinessConfig returns null when not signed in', async () => {
+      expect(await getBusinessConfig()).toBeNull();
+    });
+
+    it('getRatePlans returns empty array when not signed in', async () => {
+      expect(await getRatePlans()).toEqual([]);
+    });
+
+    it('getRatePlan returns null when not signed in', async () => {
+      expect(await getRatePlan('plan-standard')).toBeNull();
+    });
+
+    it('getPaymentMethods returns empty array when not signed in', async () => {
+      expect(await getPaymentMethods()).toEqual([]);
+    });
+
+    it('getTaxAndFees returns empty array when not signed in', async () => {
+      expect(await getTaxAndFees()).toEqual([]);
+    });
+
+    it('computeTotal returns null when not signed in', async () => {
+      expect(await computeTotal(100, 'ratePlans')).toBeNull();
+    });
+
+    it('lookupDictionary returns empty array when not signed in', async () => {
+      expect(await lookupDictionary('membershipStatuses')).toEqual([]);
+    });
+
+    it('Coach cannot read business config', async () => {
+      await signIn('coach', 'coach123');
+      expect(await getBusinessConfig()).toBeNull();
+      expect(await getRatePlans()).toEqual([]);
+      expect(await getPaymentMethods()).toEqual([]);
+      expect(await getTaxAndFees()).toEqual([]);
+    });
+
+    it('Auditor cannot read business config', async () => {
+      await signIn('auditor', 'audit123');
+      expect(await getBusinessConfig()).toBeNull();
+      expect(await getRatePlans()).toEqual([]);
+    });
+
+    it('Front Desk cannot read business config', async () => {
+      await signIn('frontdesk', 'desk123');
+      expect(await getBusinessConfig()).toBeNull();
+      expect(await getRatePlans()).toEqual([]);
+    });
+  });
+
   describe('seed data', () => {
+    beforeEach(async () => { await signIn('admin', 'admin123'); });
+
     it('loads seed business config', async () => {
       const cfg = await getBusinessConfig();
       expect(cfg.version).toBe(1);
@@ -27,6 +79,8 @@ describe('business-config-service API', () => {
   });
 
   describe('rate plans', () => {
+    beforeEach(async () => { await signIn('admin', 'admin123'); });
+
     it('returns active rate plans', async () => {
       const plans = await getRatePlans();
       expect(plans.length).toBe(5);
@@ -45,6 +99,8 @@ describe('business-config-service API', () => {
   });
 
   describe('payment methods', () => {
+    beforeEach(async () => { await signIn('admin', 'admin123'); });
+
     it('returns active payment methods', async () => {
       const methods = await getPaymentMethods();
       expect(methods.length).toBe(5);
@@ -53,6 +109,8 @@ describe('business-config-service API', () => {
   });
 
   describe('tax and fees', () => {
+    beforeEach(async () => { await signIn('admin', 'admin123'); });
+
     it('returns active tax/fee entries', async () => {
       const entries = await getTaxAndFees();
       expect(entries.length).toBe(4);
@@ -72,6 +130,8 @@ describe('business-config-service API', () => {
   });
 
   describe('dictionaries', () => {
+    beforeEach(async () => { await signIn('admin', 'admin123'); });
+
     it('looks up membershipStatuses', async () => {
       const statuses = await lookupDictionary('membershipStatuses');
       expect(statuses).toContain('Active');

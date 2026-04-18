@@ -80,7 +80,7 @@
           <tr class="clickable" onclick={() => openDrawer(m)}>
             <td class="name-cell">
               {m.firstName} {m.lastName}
-              <span class="id-sub">{m.id}</span>
+              <span class="id-sub">{m.idNumber ?? '—'}</span>
             </td>
             <td>{m.dob ?? '—'}</td>
             <td>{m.idType}</td>

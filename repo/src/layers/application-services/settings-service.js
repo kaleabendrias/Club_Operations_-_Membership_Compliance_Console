@@ -10,8 +10,12 @@ import { authorize, getSession } from './auth-service.js';
 
 /** List all entity-store keys (requires settings:manage). */
 export async function listStorageKeys() {
-  const auth = authorize('settings:manage', { tenantId: getSession()?.tenantId });
-  if (!auth.allowed) return [];
+  const session = getSession();
+  const auth = authorize('settings:manage', { tenantId: session?.tenantId });
+  if (!auth.allowed) {
+    if (session) await auditLog.appendEntry(createAuditEntry('auth:denied', session.userId, session.tenantId, 'Denied settings:manage (listStorageKeys)'));
+    return [];
+  }
   return idb.entityKeys();
 }
 
@@ -25,7 +29,7 @@ export async function clearAllStorage(confirmed = false) {
 
   const auth = authorize('settings:manage', { tenantId: session.tenantId });
   if (!auth.allowed) {
-    auditLog.appendEntry(createAuditEntry(
+    await auditLog.appendEntry(createAuditEntry(
       'auth:denied', session.userId, session.tenantId,
       'Denied settings:manage (clearAllStorage)',
     ));
@@ -36,7 +40,7 @@ export async function clearAllStorage(confirmed = false) {
     return { ok: false, error: 'Destructive action requires explicit confirmation' };
   }
 
-  auditLog.appendEntry(createAuditEntry(
+  await auditLog.appendEntry(createAuditEntry(
     'settings:clear-storage', session.userId, session.tenantId,
     'Cleared all entity storage',
   ));

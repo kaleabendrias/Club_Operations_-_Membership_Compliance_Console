@@ -7,7 +7,7 @@ import {
 const baseMember = {
   id: 'm1', tenantId: 't', locationId: 'l', teamId: null,
   firstName: 'John', lastName: 'Doe', dob: '01/15/1990',
-  idType: 'Passport', tier: 'Standard', status: 'Active',
+  idType: 'Passport', idNumber: 'DL1234567', tier: 'Standard', status: 'Active',
   points: 100, storedValue: 50, riskFlags: [], blacklisted: false,
 };
 
@@ -26,6 +26,14 @@ describe('member domain rules', () => {
     it('defaults blacklisted to false', () => {
       const m = createMember({ ...baseMember, blacklisted: undefined });
       expect(m.blacklisted).toBe(false);
+    });
+    it('includes idNumber field', () => {
+      const m = createMember(baseMember);
+      expect(m.idNumber).toBe('DL1234567');
+    });
+    it('defaults idNumber to null when absent', () => {
+      const m = createMember({ ...baseMember, idNumber: undefined });
+      expect(m.idNumber).toBeNull();
     });
   });
 

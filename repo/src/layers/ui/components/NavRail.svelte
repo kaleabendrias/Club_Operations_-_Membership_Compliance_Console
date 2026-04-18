@@ -12,8 +12,9 @@
     { path: '/analytics',  label: 'Analytics',  icon: '⊙', permission: 'analytics:read' },
     { path: '/compliance', label: 'Compliance', icon: '⊛', permission: 'audit:view' },
     { path: '/tenants',    label: 'Tenants',    icon: '⊜', permission: 'settings:manage' },
-    { path: '/keys',       label: 'Keys',       icon: '⊝', permission: 'compliance:manage' },
-    { path: '/settings',   label: 'Settings',   icon: '⊚', permission: 'settings:manage' },
+    { path: '/keys',            label: 'Keys',       icon: '⊝', permission: 'compliance:manage' },
+    { path: '/settings',        label: 'Settings',   icon: '⊚', permission: 'settings:manage' },
+    { path: '/business-config', label: 'Biz Config', icon: '⊕', permission: 'compliance:manage' },
   ];
 
   let links = $derived(allLinks.filter((l) => !l.permission || checkPermission(l.permission)));
